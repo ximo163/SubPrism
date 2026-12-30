@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -86,6 +87,8 @@ class FlowTest {
         await("添加")
         tap("添加")
         await("显示系统应用")
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("正在读取应用列表…").fetchSemanticsNodes().isEmpty() }
+        rule.onNode(isToggleable()).performClick()
         shot("06-apps")
         type("com.android.settings")
         await("com.android.settings", substring = true)
@@ -129,9 +132,15 @@ class FlowTest {
         await("规则库")
         type("Discord")
         tap("Discord")
+        shot("13a-library")
         tap("为这 1 个规则集选择去向")
         tap("走代理")
         await("规则集")
+        tap("BanAD")
+        await("移到最前")
+        shot("13b-ruleset-detail")
+        tap("返回")
+        await("添加")
         tap("返回")
 
         tap("策略组")
@@ -155,6 +164,7 @@ class FlowTest {
         importIntoClash()
 
         device.executeShellCommand("cmd uimode night yes")
+        Thread.sleep(2000)
         shot("22-dark-detail")
         tap("返回")
         shot("23-dark-home")
@@ -188,6 +198,7 @@ class FlowTest {
     private fun importIntoClash() {
         val before = System.currentTimeMillis()
         tap("订阅")
+        shot("17a-home")
         tap("Test Airport")
         await("重新导入 Clash Meta")
         if (Clash.installed(context) == null) return
