@@ -85,6 +85,11 @@ data class Catalog(val templates: List<Template>, val ruleSets: List<RuleSetInfo
 
 @Serializable
 data class Traffic(val used: Long, val total: Long, val expireAt: Long = 0) {
+    val left: Long get() = (total - used).coerceAtLeast(0)
+
+    /** 剩余比例，0 到 1；机场没给总量时为 null，不画余量条。 */
+    val leftRatio: Float? get() = if (total > 0) (left.toFloat() / total).coerceAtMost(1f) else null
+
     companion object {
         /** 解析 subscription-userinfo 响应头：upload=1; download=2; total=3; expire=秒 */
         fun parse(header: String?): Traffic? {

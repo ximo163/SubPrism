@@ -1,10 +1,22 @@
 package app.subprism.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.subprism.core.Generator
 import app.subprism.core.Policy
 import app.subprism.core.RuleConfig
+import app.subprism.ui.kit.Motion
 import app.subprism.ui.kit.Option
 import app.subprism.ui.kit.Overlay
 import app.subprism.ui.kit.palette
@@ -54,4 +66,14 @@ fun bytes(n: Long): String {
     var i = 0
     while (value >= 1024 && i < units.lastIndex) { value /= 1024; i++ }
     return String.format(Locale.ROOT, if (i < 3) "%.0f %s" else "%.1f %s", value, units[i])
+}
+
+/** 流量余量条：填充的是剩余部分，越用越短；快用完时变色。 */
+@Composable
+fun TrafficBar(ratio: Float, modifier: Modifier = Modifier) {
+    val fill by animateFloatAsState(ratio, Motion.smooth(), label = "traffic")
+    val color = if (ratio < 0.1f) palette.red else if (ratio < 0.2f) palette.orange else palette.accent
+    Box(modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(palette.fill)) {
+        Box(Modifier.fillMaxWidth(fill.coerceIn(0f, 1f)).fillMaxHeight().background(color, CircleShape))
+    }
 }

@@ -114,6 +114,7 @@ fun Cell(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     chevron: Boolean = false,
+    below: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -127,6 +128,7 @@ fun Cell(
         Column(Modifier.weight(1f)) {
             Label(title, color = titleColor, maxLines = 2)
             if (!subtitle.isNullOrEmpty()) Label(subtitle, style = Type.sub, color = subtitleColor, maxLines = subtitleLines)
+            below?.invoke()
         }
         // Telegram 用蓝字表示可改的值，不画箭头
         if (value != null) Label(

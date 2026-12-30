@@ -46,5 +46,8 @@ class RulesTest {
     @Test fun `parses traffic header`() {
         assertEquals(Traffic(30, 100, 1700000000000), Traffic.parse("upload=10; download=20; total=100; expire=1700000000"))
         assertNull(Traffic.parse(null))
+        assertEquals(0.25f, Traffic(75, 100).leftRatio)
+        assertEquals("超额后余量为 0", 0f, Traffic(120, 100).leftRatio)
+        assertNull("没给总量时不画余量条", Traffic(5, 0).leftRatio)
     }
 }

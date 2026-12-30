@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -98,6 +96,7 @@ fun SubscriptionsHome() {
                     subtitle = sub.error ?: summary(sub),
                     subtitleColor = if (sub.error != null) palette.red else palette.secondary,
                     leading = { Avatar(sub.name, sub.id) },
+                    below = sub.traffic?.leftRatio?.let { ratio -> { TrafficBar(ratio, Modifier.padding(top = 7.dp, bottom = 2.dp)) } },
                     trailing = {
                         Icon(
                             Icons.Copy, palette.accent, description = "复制链接",
@@ -112,7 +111,7 @@ fun SubscriptionsHome() {
 
 private fun summary(sub: Subscription) = buildString {
     append("${sub.nodeCount} 个节点 · ${timeAgo(sub.fetchedAt)}更新")
-    sub.traffic?.let { append("\n剩余 ${bytes((it.total - it.used).coerceAtLeast(0))}") }
+    sub.traffic?.let { append("\n剩余 ${bytes(it.left)}，共 ${bytes(it.total)}") }
 }
 
 @Composable
@@ -216,13 +215,10 @@ fun SubscriptionDetail(id: String) {
             rows({
                 Column(Modifier.fillMaxWidth().padding(cellPadding, 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row {
-                        Label("已用 ${bytes(traffic.used)}", Modifier.weight(1f))
+                        Label("剩余 ${bytes(traffic.left)}", Modifier.weight(1f))
                         Label("共 ${bytes(traffic.total)}", color = palette.secondary)
                     }
-                    val ratio = if (traffic.total > 0) (traffic.used.toFloat() / traffic.total).coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(palette.fill)) {
-                        Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(if (ratio > 0.9f) palette.red else palette.accent))
-                    }
+                    traffic.leftRatio?.let { TrafficBar(it) }
                     if (traffic.expireAt > 0) Label("${date(traffic.expireAt)} 到期", style = Type.caption, color = palette.secondary)
                 }
             }, header = "流量")
