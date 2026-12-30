@@ -1,0 +1,48 @@
+# 架构
+
+## 数据流
+
+```
+Clash 点“更新”
+  └─ 读取 content://<包名>.config/<口令>        data/ConfigProvider
+       ├─ 以客户端标识拉取机场订阅，失败用缓存   data/Repository、data/Fetcher
+       ├─ 解析节点                               core/Source、core/ShareLinks
+       ├─ 合并分组和规则                         core/Generator
+       └─ 返回 YAML
+```
+
+## 为什么用 content:// 而不是本地端口
+
+Clash Meta for Android 的配置来源除了 http 还支持 `content://`
+（其源码 `core/src/main/golang/native/config/fetch.go`）。读取时系统会自动拉起 SubPrism 的进程，所以：
+
+- 不需要前台服务常驻，也不怕被系统杀掉。
+- 不开端口，同一局域网的其它设备访问不到。
+
+导入用深链 `clash://install-config?url=…&name=…&update-interval=分钟`，由 Clash 的 `ExternalControlActivity` 处理。
+
+代价：`content://` 没有响应头，所以 Clash 里看不到流量和到期时间，这些显示在 SubPrism 的订阅详情里。
+
+**安全**：Provider 必须对外导出，因为 Clash 后台更新时没有临时授权。地址里有 256 位随机口令，不知道口令读不到内容。
+
+## 目录
+
+| 路径 | 内容 |
+|---|---|
+| `app/src/main/java/app/subprism/core` | 纯 Kotlin 逻辑，不依赖 Android，可直接单元测试 |
+| `…/data` | 存储、网络、Provider、与 Clash 的对接 |
+| `…/ui/kit` | 界面基础组件：主题、列表、导航、浮层 |
+| `…/ui/screens` | 各页面 |
+| `app/src/main/assets` | 内置规则，由脚本生成，见 [rules.md](rules.md) |
+
+## 几个容易踩的点
+
+- **YAML 在节点树上处理，不转成对象。** `password: 0123`、`short-id: 1e5` 按类型解析再写回会变样。
+- **snakeyaml-engine 2.9 有越界 bug**：emoji 恰好跨越读取缓冲区边界时崩溃，因此缓冲区设为不小于全文长度（`core/Yaml.kt`）。
+- **策略 `@proxy`** 是内部记号，生成时换成主分组的名字，不会出现在配置里。
+- **按应用分流** 用的是 `PROCESS-NAME,包名`，由 Clash 内核在安卓上按包名匹配。
+
+## 存储
+
+`files/state.json` 保存全部状态（`data/AppState.kt`），`files/sources/<id>` 是订阅原文缓存。
+订阅链接等同于密码，因此关闭了系统备份。
