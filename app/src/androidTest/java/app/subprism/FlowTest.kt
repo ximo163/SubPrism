@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -184,6 +185,15 @@ class FlowTest {
         shot("16b-preview-search")
         tap("完整文件")
         await("文件里没有找到")
+        rule.onAllNodes(hasSetTextAction())[0].performTextClearance()
+        await("proxies:")
+        shot("16c-preview-file")
+        // 长行不换行，左右拖动查看
+        rule.onAllNodesWithText("server: s0.example.com", substring = true).onLast().performTouchInput { swipe(centerRight, centerLeft, 200) }
+        shot("16d-preview-file-panned")
+        type("example.com")
+        await("s4.example.com", substring = true)
+        shot("16e-preview-file-search")
         tap("返回")
 
         tap("设置")

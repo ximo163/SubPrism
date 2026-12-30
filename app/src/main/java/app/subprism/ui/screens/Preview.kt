@@ -1,41 +1,66 @@
 package app.subprism.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.subprism.core.Generator
+import app.subprism.core.Highlight
+import app.subprism.core.Policy
 import app.subprism.core.RuleType
 import app.subprism.core.Rules
 import app.subprism.data.Repository
 import app.subprism.ui.LocalRepository
-import app.subprism.ui.onIo
 import app.subprism.ui.kit.Cell
+import app.subprism.ui.kit.Glide
 import app.subprism.ui.kit.Label
 import app.subprism.ui.kit.LocalNavigator
 import app.subprism.ui.kit.Navigator
 import app.subprism.ui.kit.Option
 import app.subprism.ui.kit.Overlay
+import app.subprism.ui.kit.Palette
 import app.subprism.ui.kit.Screen
 import app.subprism.ui.kit.SearchField
 import app.subprism.ui.kit.Segmented
 import app.subprism.ui.kit.Type
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
+import app.subprism.ui.onIo
 
 /** 拆开的规则，[index] 是它在最终配置里的位置，从 1 开始。 */
-private class Row(val index: Int, val rule: Generator.FinalRule) {
+private class RuleItem(val index: Int, val rule: Generator.FinalRule) {
     private val parts = rule.text.removeSuffix(",no-resolve").split(',')
     val policy = parts.last()
     val value = if (parts.size > 2) parts.drop(1).dropLast(1).joinToString(",") else "其余所有流量"
@@ -68,11 +93,14 @@ fun RulesPreview(id: String) {
     }
     // 列表内容会先于本函数重新执行，在里面直接读状态，会拿到新结果配旧的 rows；所以先取成普通变量
     val result = loaded
-    val rows = remember(result) { result?.getOrNull()?.rules.orEmpty().mapIndexed { i, r -> Row(i + 1, r) } }
+    val rows = remember(result) { result?.getOrNull()?.rules.orEmpty().mapIndexed { i, r -> RuleItem(i + 1, r) } }
     val lines = remember(result) { result?.getOrNull()?.yaml.orEmpty().lines() }
     val q = query.trim()
     val shownRows = remember(rows, q) { rows.filter { Rules.matches(it.rule.text, q) || it.rule.from.contains(q, ignoreCase = true) } }
     val shownLines = remember(lines, q) { lines.withIndex().filter { it.value.contains(q, ignoreCase = true) } }
+    val pan = remember { Pan() }
+    // 行号栏按总行数的位数留宽度
+    val gutter = 18.dp + 8.dp * lines.size.toString().length
 
     Screen(
         "最终规则", onBack = { nav.pop() },
@@ -97,12 +125,75 @@ fun RulesPreview(id: String) {
                 )
             }
             shownLines.isEmpty() -> item { EmptyText("文件里没有找到") }
-            else -> items(shownLines, key = { it.index }) { (i, line) ->
-                Label(
-                    "${i + 1}  $line", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp),
-                    style = Type.caption.copy(fontFamily = FontFamily.Monospace), color = palette.secondary,
-                )
+            else -> {
+                item { Spacer(Modifier.height(16.dp)) }
+                items(shownLines, key = { it.index }) { (i, line) ->
+                    CodeLine(i + 1, line, q, pan, gutter, first = i == shownLines.first().index, last = i == shownLines.last().index)
+                }
             }
+        }
+    }
+}
+
+/** 所有行共用的水平位置：拖任意一行，整个文件一起移动。最大宽度随看到的行逐渐确定。 */
+@Stable
+private class Pan {
+    var offset by mutableFloatStateOf(0f)
+        private set
+    var content by mutableIntStateOf(0)
+    var viewport by mutableIntStateOf(0)
+
+    val state = ScrollableState { delta ->
+        val before = offset
+        offset = (before - delta).coerceIn(0f, (content - viewport).coerceAtLeast(0).toFloat())
+        before - offset
+    }
+}
+
+/** 一行代码，不换行；行号固定在左侧。 */
+@Composable
+private fun CodeLine(number: Int, line: String, query: String, pan: Pan, gutter: Dp, first: Boolean, last: Boolean) {
+    val style = Type.caption.copy(fontFamily = FontFamily.Monospace)
+    val colors = palette
+    val text = remember(line, query, colors) { highlighted(line, query, colors) }
+    Row(
+        Modifier.fillMaxWidth().background(palette.cell).scrollable(pan.state, Orientation.Horizontal, flingBehavior = Glide)
+            .padding(top = if (first) 12.dp else 0.dp, bottom = if (last) 12.dp else 0.dp),
+    ) {
+        Label("$number", Modifier.width(gutter).padding(end = 10.dp), style = style, color = palette.tertiary, maxLines = 1, align = TextAlign.End)
+        Box(Modifier.weight(1f).clipToBounds().onSizeChanged { pan.viewport = it.width }) {
+            BasicText(
+                text,
+                Modifier.wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { translationX = -pan.offset }
+                    .onSizeChanged { if (it.width > pan.content) pan.content = it.width }.padding(end = 16.dp),
+                style = style.copy(color = palette.text), softWrap = false, maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun highlighted(line: String, query: String, colors: Palette) = buildAnnotatedString {
+    append(line)
+    Highlight.tokens(line).forEach { t ->
+        val color = when (t.kind) {
+            Highlight.Kind.KEY -> colors.accent
+            Highlight.Kind.STRING -> colors.green
+            Highlight.Kind.NUMBER -> colors.orange
+            Highlight.Kind.LITERAL, Highlight.Kind.RULE_TYPE -> colors.purple
+            Highlight.Kind.COMMENT, Highlight.Kind.PUNCTUATION -> colors.gray
+            Highlight.Kind.POLICY -> when (line.substring(t.start, t.end)) {
+                Policy.DIRECT -> colors.green
+                Policy.REJECT -> colors.red
+                else -> colors.accent
+            }
+        }
+        addStyle(SpanStyle(color = color), t.start, t.end)
+    }
+    if (query.isNotEmpty()) {
+        var at = line.indexOf(query, ignoreCase = true)
+        while (at >= 0) {
+            addStyle(SpanStyle(background = colors.orange.copy(alpha = 0.35f)), at, at + query.length)
+            at = line.indexOf(query, at + query.length, ignoreCase = true)
         }
     }
 }
