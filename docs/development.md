@@ -18,7 +18,7 @@ SUBPRISM_SAMPLE=/path/to/subscription.yml ./gradlew testDebugUnitTest
 
 1. **build**：单元测试、lint、构建，然后用 mihomo 内核（`mihomo -t`）逐个校验各方案生成的配置。
 2. **emulator**：在模拟器里装上真正的 Clash Meta，跑 `FlowTest`：添加订阅、配规则、导入 Clash、由 Clash 取走配置。
-   每一步的截图在产物 `shots` 里。
+   每一步的截图在产物 `shots` 里。随后对压缩后的 release 包做冒烟测试（`scripts/ci_release_smoke.sh`）：启动并读取一次配置。
 
 ## 签名
 
@@ -35,6 +35,6 @@ keyPassword=
 ./gradlew assembleRelease
 ```
 
-没有这个文件时产出未签名的包。**签名文件要自己备份，丢了就无法覆盖安装升级。**
+没有这个文件时（例如 CI）用 debug 签名，只供测试。**签名文件要自己备份，丢了就无法覆盖安装升级。**
 
 debug 包的包名带 `.debug` 后缀，可以和正式版同时安装。
