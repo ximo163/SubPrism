@@ -15,13 +15,14 @@ class Expiry(val text: String, val level: Level, val near: Boolean) {
             if (expireAt <= 0) return null
             if (expireAt <= now) return Expiry("已到期", Level.URGENT, near = true)
             fun day(time: Long): LocalDate = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
+            val today = day(now)
             val end = day(expireAt)
-            val days = ChronoUnit.DAYS.between(day(now), end)
+            val days = ChronoUnit.DAYS.between(today, end)
             val text = when {
                 days == 0L -> "今天到期"
                 days == 1L -> "明天到期"
                 days <= 30 -> "$days 天后到期"
-                days < 365 -> "${end.monthValue}月${end.dayOfMonth}日到期"
+                end.year == today.year -> "${end.monthValue}月${end.dayOfMonth}日到期"
                 else -> "${end.year}年${end.monthValue}月到期"
             }
             return Expiry(text, if (days <= 3) Level.URGENT else if (days <= 7) Level.SOON else Level.NORMAL, near = days <= 30)

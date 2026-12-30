@@ -2,8 +2,10 @@ package app.subprism.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -92,12 +94,14 @@ fun expiryColor(expiry: Expiry): Color = when (expiry.level) {
 }
 
 /** 首页订阅下方的一块：剩余流量、到期时间、余量条。机场没给的部分不显示。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrafficSummary(traffic: Traffic) {
     val ratio = traffic.leftRatio
     val expiry = Expiry.of(traffic.expireAt)
-    Row(Modifier.fillMaxWidth()) {
-        Label(if (ratio != null) "剩余 ${bytes(traffic.left)}" else "", Modifier.weight(1f), style = Type.sub, color = palette.secondary, maxLines = 1)
+    // 一行放不下时（窄屏或大字体）换行，不截断
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        if (ratio != null) Label("剩余 ${bytes(traffic.left)}", Modifier.padding(end = 8.dp), style = Type.sub, color = palette.secondary, maxLines = 1)
         if (expiry != null) Label(expiry.text, style = Type.sub, color = expiryColor(expiry), maxLines = 1)
     }
     if (ratio != null) TrafficBar(ratio, Modifier.padding(top = 6.dp, bottom = 2.dp))

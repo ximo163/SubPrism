@@ -20,8 +20,9 @@ class ExpiryTest {
         assertEquals("3 天后到期" to Level.URGENT, of("2027-01-02T08:00:00"))
         assertEquals("7 天后到期" to Level.SOON, of("2027-01-06T08:00:00"))
         assertEquals("8 天后到期" to Level.NORMAL, of("2027-01-07T08:00:00"))
-        assertEquals("3月30日到期" to Level.NORMAL, of("2027-03-30T08:00:00"))
+        assertEquals("跨年必须带年份", "2027年3月到期" to Level.NORMAL, of("2027-03-30T08:00:00"))
         assertEquals("2028年3月到期" to Level.NORMAL, of("2028-03-30T08:00:00"))
+        assertEquals("8月20日到期", Expiry.of(at("2026-08-20T08:00:00"), at("2026-05-01T08:00:00"), zone)!!.text)
         assertNull(Expiry.of(0, now, zone))
     }
 }
