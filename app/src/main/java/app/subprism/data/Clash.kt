@@ -23,7 +23,8 @@ object Clash {
         val import = Intent(Intent.ACTION_VIEW, link).setPackage(target)
         if (!closesBeforeImport(context, target)) return start(context, import)
         val main = context.packageManager.getLaunchIntentForPackage(target)!!
-        return start(context, main, import)
+        // 两个都用 NEW_TASK，导入页才会落在 Clash 自己的任务里、叠在主界面上
+        return start(context, main, import.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /**

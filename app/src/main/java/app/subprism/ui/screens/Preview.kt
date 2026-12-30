@@ -63,9 +63,11 @@ fun RulesPreview(id: String) {
     val nav = LocalNavigator.current
     var query by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableIntStateOf(0) }
-    val result by produceState<Result<Generator.Result>?>(null) {
+    val loaded by produceState<Result<Generator.Result>?>(null) {
         value = onIo { runCatching { repository.preview(id) } }
     }
+    // 列表内容会先于本函数重新执行，在里面直接读状态，会拿到新结果配旧的 rows；所以先取成普通变量
+    val result = loaded
     val rows = remember(result) { result?.getOrNull()?.rules.orEmpty().mapIndexed { i, r -> Row(i + 1, r) } }
     val lines = remember(result) { result?.getOrNull()?.yaml.orEmpty().lines() }
     val q = query.trim()
