@@ -22,15 +22,20 @@ object InstalledApps {
 
     fun granted(context: Context): Boolean = context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-    /** 两种方式取并集：有的系统只限制其中一种。单个应用读取失败不影响其它。 */
-    fun load(context: Context): List<AppInfo> {
+    /**
+     * 两种方式取并集：有的系统只限制其中一种。单个应用读取失败不影响其它。
+     * 逐个取应用名最耗时，[onProgress] 在这期间报告（已读，总数）。
+     */
+    fun load(context: Context, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<AppInfo> {
         val pm = context.packageManager
         val all = runCatching { pm.getInstalledApplications(0) }.getOrDefault(emptyList())
         val launchable = runCatching {
             pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.applicationInfo }
         }.getOrDefault(emptyList())
         val collator = Collator.getInstance(Locale.CHINA)
-        return (all + launchable).distinctBy { it.packageName }.filter { it.packageName != context.packageName }.map {
+        val found = (all + launchable).distinctBy { it.packageName }.filter { it.packageName != context.packageName }
+        return found.mapIndexed { i, it ->
+            onProgress(i + 1, found.size)
             val system = it.flags and ApplicationInfo.FLAG_SYSTEM != 0 && it.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
             AppInfo(it.packageName, runCatching { it.loadLabel(pm).toString() }.getOrDefault(it.packageName), system)
         }.sortedWith(compareBy(collator) { it.label })
