@@ -1,7 +1,5 @@
 package app.subprism
 
-import android.content.ClipboardManager
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -18,22 +16,18 @@ import app.subprism.data.Fetcher
 import app.subprism.data.LinkServer
 import app.subprism.data.Style
 import java.io.File
-import kotlinx.coroutines.test.StandardTestDispatcher
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 2.11.28 之前的 Clash Meta 收到导入请求后直接退出。此时要改用链接，而不是毫无反应。 */
+/** 在有导入缺陷的旧版 Clash Meta 上，一键导入和手动粘贴链接都要能用。 */
 @RunWith(AndroidJUnit4::class)
 class OldClashTest {
-    // 默认的测试调度器会让动画在后台线程上继续执行并触发布局；换成严格按测试时钟、在主线程推进的
-    @OptIn(ExperimentalTestApi::class)
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>(StandardTestDispatcher())
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    @Test fun fallsBackToLinkWhenClashDoesNotOpen() {
+    @Test fun importsIntoOldClash() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val version = Clash.installed(context)?.let { context.packageManager.getPackageInfo(it, 0).versionName.orEmpty() }.orEmpty()
@@ -54,36 +48,36 @@ class OldClashTest {
             rule.waitForIdle()
         }
         tap("Old")
-        tap("导入 Clash Meta")
-        rule.waitUntil(30_000) { rule.onAllNodesWithText("Clash 没有打开导入页").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
-        rule.waitForIdle()
-        Thread.sleep(500)
         val device = UiDevice.getInstance(instrumentation)
         fun shot(name: String) = device.takeScreenshot(File(context.getExternalFilesDir(null), "shots/$name.png"))
-        shot("28-old-clash")
-        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
-        assertEquals(LinkServer.url(repository.state.value.port, repository.subscription(id)!!), clip)
-
-        // 照提示手动走一遍：配置 → 加号 → 从 URL 导入 → 粘贴 → 保存
         fun find(by: BySelector): UiObject2 {
             val found = device.wait(Until.findObjects(by), 30_000)
             if (found.isNullOrEmpty()) { shot("29-stuck"); throw AssertionError("Clash 界面上没有 $by") }
             return found.last()
         }
-        tap("打开 Clash")
+        fun save(name: String) {
+            shot(name)
+            val before = System.currentTimeMillis()
+            find(By.desc("Save")).click()
+            while (repository.subscription(id)!!.servedAt < before && System.currentTimeMillis() < before + 60_000) Thread.sleep(200)
+            assertTrue("旧版 Clash 没有取走配置", repository.subscription(id)!!.servedAt >= before)
+            assertTrue("旧版 Clash 没有接受这份配置", device.wait(Until.gone(By.text("Browse Files")), 60_000))
+        }
+
+        // 一键导入
+        tap("导入 Clash Meta")
+        find(By.desc("Save"))
+        save("28-old-clash-import")
+
+        // 手动粘贴链接：配置 → 加号 → 从 URL 导入 → 粘贴 → 保存
         find(By.text("Profile")).click()
         find(By.desc("New")).click()
         find(By.text("Import from URL")).click()
         find(By.text("URL")).click()
-        find(By.clazz("android.widget.EditText")).text = clip
+        find(By.clazz("android.widget.EditText")).text = LinkServer.url(repository.state.value.port, repository.subscription(id)!!)
         find(By.text("OK")).click()
         device.wait(Until.gone(By.text("OK")), 10_000)
-        shot("29-old-clash-url")
-        val before = System.currentTimeMillis()
-        find(By.desc("Save")).click()
-        while (repository.subscription(id)!!.servedAt < before && System.currentTimeMillis() < before + 60_000) Thread.sleep(200)
-        assertTrue("旧版 Clash 没有通过链接取走配置", repository.subscription(id)!!.servedAt >= before)
-        assertTrue("旧版 Clash 没有接受这份配置", device.wait(Until.gone(By.text("Browse Files")), 60_000))
+        save("29-old-clash-url")
         find(By.desc("New"))
         shot("29a-old-clash-saved")
     }

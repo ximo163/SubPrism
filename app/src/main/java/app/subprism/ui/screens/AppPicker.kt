@@ -38,6 +38,7 @@ import app.subprism.core.RuleType
 import app.subprism.data.AppInfo
 import app.subprism.data.InstalledApps
 import app.subprism.ui.LocalRepository
+import app.subprism.ui.onIo
 import app.subprism.ui.kit.Cell
 import app.subprism.ui.kit.CheckCircle
 import app.subprism.ui.kit.FilledButton
@@ -50,8 +51,6 @@ import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private val icons = LruCache<String, ImageBitmap>(300)
 
@@ -61,7 +60,7 @@ fun AppIcon(packageName: String) {
     val context = LocalContext.current
     val image by produceState(icons.get(packageName), packageName) {
         if (value != null) return@produceState
-        value = withContext(Dispatchers.IO) {
+        value = onIo {
             runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(96, 96).asImageBitmap() }.getOrNull()
         }?.also { icons.put(packageName, it) }
     }
@@ -82,7 +81,7 @@ fun AppPicker() {
     }
     // 授权弹窗关闭、从系统设置返回时都要重读：授权之前系统只会返回空列表
     var reload by remember { mutableIntStateOf(0) }
-    val apps by produceState<List<AppInfo>?>(null, reload) { value = withContext(Dispatchers.IO) { InstalledApps.load(context) } }
+    val apps by produceState<List<AppInfo>?>(null, reload) { value = onIo { InstalledApps.load(context) } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { reload++ }
     LaunchedEffect(Unit) {
         if (InstalledApps.hasRuntimePermission(context) && !InstalledApps.granted(context)) permission.launch(InstalledApps.PERMISSION)

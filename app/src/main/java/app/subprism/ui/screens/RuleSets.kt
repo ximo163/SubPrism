@@ -3,7 +3,6 @@ package app.subprism.ui.screens
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +15,8 @@ import app.subprism.core.RuleSetInfo
 import app.subprism.core.RuleSetRef
 import app.subprism.data.Repository
 import app.subprism.ui.LocalRepository
+import app.subprism.ui.observe
+import app.subprism.ui.onIo
 import app.subprism.ui.kit.Cell
 import app.subprism.ui.kit.CheckCircle
 import app.subprism.ui.kit.FilledButton
@@ -30,8 +31,6 @@ import app.subprism.ui.kit.Type
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private fun Repository.info(ref: RuleSetRef): RuleSetInfo? = catalog.ruleSets.firstOrNull { it.path == ref.path }
 
@@ -44,7 +43,7 @@ private fun title(ref: RuleSetRef, info: RuleSetInfo?): String = info?.name ?: w
 fun RuleSets() {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     val list = state.rules.ruleSets
     Screen("规则集", onBack = { nav.pop() }, action = { TextAction("添加") { nav.push { RuleSetLibrary() } } }) {
         if (list.isEmpty()) item { EmptyText("还没有规则集。\n点右上角，从内置的规则库里选。") }
@@ -73,7 +72,7 @@ private fun RuleSetDetail(key: String) {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
     val overlay = LocalOverlay.current
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     val initial = remember { state.rules.ruleSets.firstOrNull { it.key == key } }
     val index = state.rules.ruleSets.indexOfFirst { it.key == key }
     val ref = state.rules.ruleSets.getOrNull(index) ?: initial ?: return
@@ -116,7 +115,7 @@ private const val PREVIEW = 200
 @Composable
 private fun RulePreview(path: String) {
     val repository = LocalRepository.current
-    val lines by produceState(emptyList<String>(), path) { value = withContext(Dispatchers.IO) { repository.readRules(path) } }
+    val lines by produceState(emptyList<String>(), path) { value = onIo { repository.readRules(path) } }
     val more = if (lines.size > PREVIEW) "\n……另有 ${lines.size - PREVIEW} 条" else ""
     Label(
         lines.take(PREVIEW).joinToString("\n") + more,

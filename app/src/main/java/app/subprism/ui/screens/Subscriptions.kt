@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -43,6 +42,8 @@ import app.subprism.data.Repository
 import app.subprism.data.Subscription
 import app.subprism.ui.LocalLinkServer
 import app.subprism.ui.LocalRepository
+import app.subprism.ui.observe
+import app.subprism.ui.onIo
 import app.subprism.ui.kit.AddButton
 import app.subprism.ui.kit.Avatar
 import app.subprism.ui.kit.Badge
@@ -67,13 +68,11 @@ import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
 import app.subprism.ui.kit.telegram
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private suspend fun Repository.refreshAsync(id: String): Result<Unit> =
-    withContext(Dispatchers.IO) { runCatching { refresh(id); Unit } }
+    onIo { runCatching { refresh(id); Unit } }
 
 @Composable
 fun SubscriptionsHome() {
@@ -81,8 +80,8 @@ fun SubscriptionsHome() {
     val repository = LocalRepository.current
     val context = LocalContext.current
     val overlay = LocalOverlay.current
-    val state by repository.state.collectAsState()
-    val server by LocalLinkServer.current.state.collectAsState()
+    val state by repository.state.observe()
+    val server by LocalLinkServer.current.state.observe()
     val add = { nav.push { SubscriptionEdit(null) } }
     Screen(
         "订阅", large = true,
@@ -135,8 +134,8 @@ fun SubscriptionDetail(id: String) {
     val overlay = LocalOverlay.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val state by repository.state.collectAsState()
-    val server by LocalLinkServer.current.state.collectAsState()
+    val state by repository.state.observe()
+    val server by LocalLinkServer.current.state.observe()
     // 删除后的退场动画期间，仍显示进入页面时的内容
     val initial = remember { repository.subscription(id) }
     val sub = state.subscriptions.firstOrNull { it.id == id } ?: initial ?: return
@@ -146,7 +145,7 @@ fun SubscriptionDetail(id: String) {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             busy = true
-            val result = withContext(Dispatchers.IO) {
+            val result = onIo {
                 runCatching {
                     val yaml = repository.generate(id)
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(yaml.toByteArray()) }
@@ -174,15 +173,15 @@ fun SubscriptionDetail(id: String) {
     fun import() {
         if (!Clash.import(context, sub, state.updateHours)) return openClash()
         scope.launch {
-            // 2.11.28 之前的 Clash 收到导入请求后会直接退出，什么也不显示。过一会儿还停在本页，就改用链接
-            val stuck = withContext(Dispatchers.Default) {
+            // 兜底：过一会儿还停在本页，说明 Clash 没有响应，改用链接
+            val stuck = onIo {
                 delay(2500)
                 (context as ComponentActivity).lifecycle.currentState == Lifecycle.State.RESUMED
             }
             if (!stuck) return@launch
             copyLink(context, repository, overlay, sub, server, silent = true)
             overlay.confirm(
-                "Clash 没有打开导入页", "旧版 Clash Meta 有这个问题。链接已经复制好了：在 Clash 里点“配置”→ 右上角加号 →“从 URL 导入”，粘贴后保存。", "打开 Clash",
+                "Clash 没有打开导入页", "链接已经复制好了，可以手动添加：在 Clash 里点“配置”→ 右上角加号 →“从 URL 导入”，粘贴后保存。", "打开 Clash",
             ) { openClash() }
         }
     }
@@ -267,7 +266,7 @@ private fun Nodes(id: String) {
     val nav = LocalNavigator.current
     var query by rememberSaveable { mutableStateOf("") }
     val nodes by produceState<List<Pair<String, String>>?>(null) {
-        value = withContext(Dispatchers.IO) {
+        value = onIo {
             runCatching { repository.cached(id) }.getOrNull()?.proxies?.map { it.text("name")!! to it.text("type").orEmpty() }.orEmpty()
         }
     }

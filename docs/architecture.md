@@ -44,7 +44,7 @@ Clash Meta for Android 的配置来源除了 http 还支持 `content://`
 
 - **Clash 拉取链接也走自己的规则**（mihomo `component/http/http.go` 经由 `inner.HandleTcp`），所以配置的第一条必须是 `127.0.0.1` 直连。
 - **国行系统的应用列表权限** `com.android.permission.GET_INSTALLED_APPS`：未授权时系统不报错，只返回空列表，授权后必须重新读取（`data/InstalledApps.kt`）。
-- **Clash Meta 2.11.28 之前**收到 `clash://install-config` 后会直接退出，没有任何提示（上游修复 6332a9b5）。
+- **Clash Meta 2.11.28 之前**收到 `clash://install-config` 后先关掉自己再打开导入页，会被系统当作后台弹窗拦下（上游修复 6332a9b5）。对策是先打开它的主界面，再发导入请求（`data/Clash.kt`）。
 - **YAML 在节点树上处理，不转成对象。** `password: 0123`、`short-id: 1e5` 按类型解析再写回会变样。
 - **snakeyaml-engine 2.9 有越界 bug**：emoji 恰好跨越读取缓冲区边界时崩溃，因此缓冲区设为不小于全文长度（`core/Yaml.kt`）。
 - **策略 `@proxy`** 是内部记号，生成时换成主分组的名字，不会出现在配置里。

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -37,7 +36,7 @@ val LocalLinkServer = staticCompositionLocalOf<LinkServer> { error("no link serv
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Root(repository: Repository, linkServer: LinkServer) {
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     SystemBars(state.style)
     AppTheme(state.style) {
         val navigator = remember { Navigator() }

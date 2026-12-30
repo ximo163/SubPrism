@@ -20,7 +20,20 @@ object Clash {
             .appendQueryParameter("name", sub.name)
             .appendQueryParameter("update-interval", (updateHours * 60).toString())
             .build()
-        return start(context, Intent(Intent.ACTION_VIEW, link).setPackage(target))
+        val import = Intent(Intent.ACTION_VIEW, link).setPackage(target)
+        if (!closesBeforeImport(context, target)) return start(context, import)
+        val main = context.packageManager.getLaunchIntentForPackage(target)!!
+        return start(context, main, import)
+    }
+
+    /**
+     * 2.11.28 之前的版本收到导入请求后会先关掉自己，再去打开导入页，此时它已在后台，会被系统拦下，看上去毫无反应。
+     * 先打开它的主界面垫在下面，它就仍算在前台，导入页能正常弹出。
+     */
+    private fun closesBeforeImport(context: Context, target: String): Boolean {
+        val name = context.packageManager.getPackageInfo(target, 0).versionName.orEmpty()
+        val (major, minor, patch) = Regex("""(\d+)\.(\d+)\.(\d+)""").find(name)?.destructured ?: return false
+        return compareValuesBy(listOf(major, minor, patch).map(String::toInt), listOf(2, 11, 28), { it[0] }, { it[1] }, { it[2] }) < 0
     }
 
     fun open(context: Context): Boolean {
@@ -28,8 +41,8 @@ object Clash {
         return start(context, context.packageManager.getLaunchIntentForPackage(target)!!)
     }
 
-    private fun start(context: Context, intent: Intent): Boolean = try {
-        context.startActivity(intent)
+    private fun start(context: Context, vararg intents: Intent): Boolean = try {
+        context.startActivities(intents)
         true
     } catch (_: ActivityNotFoundException) {
         false

@@ -3,7 +3,6 @@ package app.subprism.ui.screens
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +16,8 @@ import app.subprism.core.Policy
 import app.subprism.core.PolicyGroup
 import app.subprism.core.Scheme
 import app.subprism.ui.LocalRepository
+import app.subprism.ui.observe
+import app.subprism.ui.onIo
 import app.subprism.ui.kit.Cell
 import app.subprism.ui.kit.CheckCircle
 import app.subprism.ui.kit.Field
@@ -29,8 +30,6 @@ import app.subprism.ui.kit.cellPadding
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private val types = listOf(
     "select" to "手动选择", "url-test" to "自动选最快", "fallback" to "故障转移", "load-balance" to "负载均衡",
@@ -42,7 +41,7 @@ private fun typeTitle(type: String) = types.firstOrNull { it.first == type }?.se
 fun Groups() {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     val rules = state.rules
     Screen("策略组", onBack = { nav.pop() }, action = { TextAction("新建") { nav.push { GroupEdit(null) } } }) {
         val (mine, builtIn) = rules.groups.partition { it.userCreated }
@@ -67,7 +66,7 @@ private fun GroupEdit(original: String?) {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
     val overlay = LocalOverlay.current
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     val rules = state.rules
     val old = remember { rules.groups.firstOrNull { it.name == original } }
     var name by remember { mutableStateOf(old?.name.orEmpty()) }
@@ -77,7 +76,7 @@ private fun GroupEdit(original: String?) {
     val regex = runCatching { Regex(filter) }.getOrNull()
 
     val nodes by produceState(emptyList<String>()) {
-        value = withContext(Dispatchers.IO) {
+        value = onIo {
             state.subscriptions.flatMap { s -> runCatching { repository.cached(s.id) }.getOrNull()?.names.orEmpty() }.distinct()
         }
     }

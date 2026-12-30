@@ -1,12 +1,12 @@
 package app.subprism.ui.screens
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import app.subprism.BuildConfig
 import app.subprism.data.Style
 import app.subprism.ui.LocalRepository
+import app.subprism.ui.observe
 import app.subprism.ui.kit.Badge
 import app.subprism.ui.kit.Cell
 import app.subprism.ui.kit.Icons
@@ -27,7 +27,7 @@ private fun hours(n: Int) = if (n == 0) "关闭" else "每 $n 小时"
 fun SettingsHome() {
     val repository = LocalRepository.current
     val overlay = LocalOverlay.current
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     Screen("设置", large = true) {
         rows(
             {

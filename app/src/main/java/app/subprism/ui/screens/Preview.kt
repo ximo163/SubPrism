@@ -20,6 +20,7 @@ import app.subprism.core.RuleType
 import app.subprism.core.Rules
 import app.subprism.data.Repository
 import app.subprism.ui.LocalRepository
+import app.subprism.ui.onIo
 import app.subprism.ui.kit.Cell
 import app.subprism.ui.kit.Label
 import app.subprism.ui.kit.LocalNavigator
@@ -32,8 +33,6 @@ import app.subprism.ui.kit.Segmented
 import app.subprism.ui.kit.Type
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** 拆开的规则，[index] 是它在最终配置里的位置，从 1 开始。 */
 private class Row(val index: Int, val rule: Generator.FinalRule) {
@@ -65,7 +64,7 @@ fun RulesPreview(id: String) {
     var query by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableIntStateOf(0) }
     val result by produceState<Result<Generator.Result>?>(null) {
-        value = withContext(Dispatchers.IO) { runCatching { repository.preview(id) } }
+        value = onIo { runCatching { repository.preview(id) } }
     }
     val rows = remember(result) { result?.getOrNull()?.rules.orEmpty().mapIndexed { i, r -> Row(i + 1, r) } }
     val lines = remember(result) { result?.getOrNull()?.yaml.orEmpty().lines() }

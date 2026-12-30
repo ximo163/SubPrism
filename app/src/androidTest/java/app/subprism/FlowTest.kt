@@ -2,7 +2,6 @@ package app.subprism
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -29,7 +28,6 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URL
 import kotlin.concurrent.thread
-import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,9 +41,7 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class FlowTest {
-    // 默认的测试调度器会让动画在后台线程上继续执行并触发布局；换成严格按测试时钟、在主线程推进的
-    @OptIn(ExperimentalTestApi::class)
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>(StandardTestDispatcher())
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext

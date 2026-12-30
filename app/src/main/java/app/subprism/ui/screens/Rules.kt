@@ -3,7 +3,6 @@ package app.subprism.ui.screens
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +19,7 @@ import app.subprism.core.Rules
 import app.subprism.core.Scheme
 import app.subprism.core.Template
 import app.subprism.ui.LocalRepository
+import app.subprism.ui.observe
 import app.subprism.ui.kit.Badge
 import app.subprism.ui.kit.Cell
 import app.subprism.ui.kit.Field
@@ -42,7 +42,7 @@ fun RulesHome() {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
     val overlay = LocalOverlay.current
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     val rules = state.rules
     val template = repository.catalog.templates.firstOrNull { it.id == rules.templateId }
     Screen("分流", large = true) {
@@ -101,7 +101,7 @@ private fun Schemes() {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
     val overlay = LocalOverlay.current
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     val current = state.rules.templateId
 
     fun choose(template: Template?) {
@@ -156,7 +156,7 @@ private fun DomainRules() {
 private fun RuleList(title: String, belongs: (CustomRule) -> Boolean, empty: String, footer: String, onAdd: () -> Unit) {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     val list = state.rules.customRules.filter(belongs)
     Screen(title, onBack = { nav.pop() }, action = { TextAction("添加", onClick = onAdd) }) {
         if (list.isEmpty()) item { EmptyText(empty) }
@@ -183,7 +183,7 @@ fun RuleEdit(id: String?, initialType: RuleType = RuleType.SUFFIX) {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
     val overlay = LocalOverlay.current
-    val state by repository.state.collectAsState()
+    val state by repository.state.observe()
     val old = remember { state.rules.customRules.firstOrNull { it.id == id } }
     var type by rememberSaveable { mutableStateOf(RuleType.of(old?.type ?: "") ?: initialType) }
     var value by rememberSaveable { mutableStateOf(old?.value.orEmpty()) }
