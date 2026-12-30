@@ -196,11 +196,14 @@ class FlowTest {
         assertTrue("没有打开 Clash 的导入页", save != null)
         device.takeScreenshot(File(shots, "18-clash-import.png"))
         save.click()
-        // 处理期间保存按钮会变成进度圈，所以以整个导入页关闭为准；校验失败时页面会留在原地
-        val done = device.wait(Until.gone(By.text("Browse Files")), 90_000)
+        val deadline = before + 120_000
+        fun served() = context.repository.state.value.subscriptions.single().servedAt >= before
+        while (!served() && System.currentTimeMillis() < deadline) Thread.sleep(200)
+        // 内核校验通过后 Clash 会关掉导入页；不通过则停在原地并提示
+        val closed = device.wait(Until.gone(By.pkg(Clash.installed(context)!!)), 90_000)
         device.takeScreenshot(File(shots, "19-clash-saved.png"))
-        assertTrue("Clash 没有接受这份配置", done)
-        assertTrue("Clash 没有来取配置", context.repository.state.value.subscriptions.single().servedAt >= before)
+        assertTrue("Clash 没有来取配置", served())
+        assertTrue("Clash 没有接受这份配置", closed)
 
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName))
         await("打开 Clash Meta")
