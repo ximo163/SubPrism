@@ -150,7 +150,8 @@ private fun TelegramBar(
     title: String, status: Dp, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?,
     search: (@Composable () -> Unit)?, tabs: (@Composable () -> Unit)?,
 ) {
-    Column(Modifier.fillMaxWidth().shadow(3.dp).background(palette.bar)) {
+    // 没有标题的是详情页，顶栏和下方的蓝色头部连成一片，中间不能有阴影
+    Column(Modifier.fillMaxWidth().shadow(if (title.isEmpty()) 0.dp else 3.dp).background(palette.bar)) {
         Box(Modifier.fillMaxWidth().height(status).background(Color(0x26000000)))
         Row(Modifier.fillMaxWidth().height(56.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {

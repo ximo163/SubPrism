@@ -52,6 +52,8 @@ class FlowTest {
     private fun shot(name: String) {
         rule.waitForIdle()
         Thread.sleep(500)
+        rule.waitForIdle() // 后台任务的结果要推进测试时钟才会显示出来
+        Thread.sleep(100)
         device.takeScreenshot(File(shots, "$name.png"))
     }
 
@@ -139,6 +141,7 @@ class FlowTest {
         await("规则集")
         tap("BanAD")
         await("移到最前")
+        await("DOMAIN-KEYWORD,admarvel", substring = true)
         shot("13b-ruleset-detail")
         tap("返回")
         await("添加")
@@ -203,8 +206,9 @@ class FlowTest {
         tap("添加")
         rule.waitUntil(20_000) { rule.onAllNodesWithText("正在读取应用列表…").fetchSemanticsNodes().isEmpty() }
         rule.onNode(isToggleable()).performClick()
-        tap("Settings")
         shot("37-tg-apps")
+        type("com.android.settings")
+        tap("Settings")
         tap("为这 1 个应用选择去向")
         await("拦截")
         shot("38-tg-sheet")
@@ -257,6 +261,8 @@ class FlowTest {
         assertTrue("机场不可用时用缓存", read(ConfigProvider.uri(context, sub)).contains("日本 01"))
         assertTrue(context.repository.state.value.subscriptions.single().error != null)
         airport.online = true
+        read(ConfigProvider.uri(context, sub))
+        assertTrue("恢复后错误应清除", context.repository.state.value.subscriptions.single().error == null)
     }
 
     private fun read(uri: Uri): String = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
