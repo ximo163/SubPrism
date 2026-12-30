@@ -34,4 +34,7 @@ data class AppState(
     /** 导入 Clash 时设置的自动更新间隔（小时），0 为不自动更新。 */
     val updateHours: Int = 24,
     val style: Style = Style.IOS,
+    /** 本机链接服务：端口固定，链接才不会变。 */
+    val port: Int = LinkServer.DEFAULT_PORT,
+    val listen: Boolean = true,
 )

@@ -58,6 +58,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: apk, path: app/build/outputs/apk }
       - run: curl -fsSL -o clash-meta.apk "https://github.com/MetaCubeX/ClashMetaForAndroid/releases/download/v$CLASH/cmfa-$CLASH-meta-x86_64-release.apk"
+      - run: curl -fsSL -o clash-meta-old.apk "https://github.com/MetaCubeX/ClashMetaForAndroid/releases/download/v2.11.27/cmfa-2.11.27-meta-x86_64-release.apk"
       - name: 开启 KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

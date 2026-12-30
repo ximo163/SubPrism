@@ -2,6 +2,8 @@ package app.subprism.ui.kit
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,8 +43,8 @@ private val searchHeight = 50.dp
 /** 底部标签栏占用的高度，页面据此留白。 */
 val LocalBottomBar = compositionLocalOf { 0.dp }
 
-/** Telegram 风格下，首页的分区标签画在顶栏里。 */
-val LocalHomeTabs = compositionLocalOf<(@Composable () -> Unit)?> { null }
+/** Telegram 风格的首页：顶栏和分区标签由外层统一绘制，切换时不跟着页面走，这里只留出高度。 */
+val LocalHomeTabs = compositionLocalOf { false }
 val homeTabsHeight = 46.dp
 
 /** 首页的“新增”按钮：iOS 放在导航栏右侧，Telegram 是右下角的圆形按钮。 */
@@ -66,16 +68,16 @@ fun Screen(
     val list = rememberLazyListState()
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val below = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
-    val tabs = if (large) LocalHomeTabs.current else null
+    val sharedBar = large && LocalHomeTabs.current
     val top = status + (if (telegram) 56.dp else 48.dp) +
-        (if (search != null) searchHeight else 0.dp) + (if (tabs != null) homeTabsHeight else 0.dp)
+        (if (search != null) searchHeight else 0.dp) + (if (sharedBar) homeTabsHeight else 0.dp)
 
     Column(Modifier.fillMaxSize().background(palette.background)) {
         Box(Modifier.weight(1f)) {
             val largeTitle = large && !telegram
             val fabSpace = if (telegram && add != null) 72.dp else 0.dp
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().rubberBand(Orientation.Vertical),
                 state = list,
                 contentPadding = PaddingValues(
                     top = top,
@@ -86,7 +88,7 @@ fun Screen(
                 content()
             }
             if (telegram) {
-                TelegramBar(if (large) "SubPrism" else title, status, onBack, action, search, tabs)
+                if (!sharedBar) TelegramBar(title, onBack, action, search)
                 if (add != null) Fab(add, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp + below))
             } else {
                 val threshold = if (large) 90 else 4
@@ -146,10 +148,11 @@ private fun IosBar(
 
 /** 实色顶栏：标题靠左，状态栏区域略深。 */
 @Composable
-private fun TelegramBar(
-    title: String, status: Dp, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?,
-    search: (@Composable () -> Unit)?, tabs: (@Composable () -> Unit)?,
+fun TelegramBar(
+    title: String, onBack: (() -> Unit)? = null, action: (@Composable () -> Unit)? = null,
+    search: (@Composable () -> Unit)? = null, tabs: (@Composable () -> Unit)? = null,
 ) {
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 没有标题的是详情页，顶栏和下方的蓝色头部连成一片，中间不能有阴影
     Column(Modifier.fillMaxWidth().shadow(if (title.isEmpty()) 0.dp else 3.dp).background(palette.bar)) {
         Box(Modifier.fillMaxWidth().height(status).background(Color(0x26000000)))
@@ -173,14 +176,18 @@ private fun TelegramBar(
 }
 
 @Composable
-private fun Fab(add: AddButton, modifier: Modifier) = Box(
-    modifier.shadow(6.dp, CircleShape).pressable(Color(0xFF65A9E0), pressed = Color(0xFF5794C7), onClick = add.onClick).size(56.dp),
-    Alignment.Center,
-) { Icon(Icons.Plus, Color.White, description = add.description) }
+private fun Fab(add: AddButton, modifier: Modifier) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier.pressScale(source, 0.88f).shadow(6.dp, CircleShape)
+            .pressable(Color(0xFF65A9E0), pressed = Color(0xFF5794C7), source = source, onClick = add.onClick).size(56.dp),
+        Alignment.Center,
+    ) { Icon(Icons.Plus, Color.White, description = add.description) }
+}
 
 /** 导航栏右侧的文字按钮。 */
 @Composable
 fun TextAction(text: String, enabled: Boolean = true, onClick: () -> Unit) = Label(
-    text, Modifier.alpha(if (enabled) 1f else 0.4f).fadePress(enabled, onClick).padding(vertical = 10.dp),
+    text, Modifier.alpha(if (enabled) 1f else 0.4f).fadePress(enabled, onClick = onClick).padding(vertical = 10.dp),
     style = Type.title, color = palette.barAction,
 )

@@ -51,6 +51,7 @@ class GeneratorTest {
             assertTrue("${g.text("name")} 引用了不存在的成员", valid.containsAll(members))
         }
         val rules = root.ruleLines
+        assertEquals("本机直连必须排第一，否则 Clash 拉不到本机链接", Generator.LOOPBACK, rules.first())
         assertTrue(rules.last().startsWith("MATCH,"))
         rules.forEach { r ->
             val parts = r.removeSuffix(",no-resolve").split(',')
@@ -76,7 +77,7 @@ class GeneratorTest {
         val root = generate(config, sample = "original")
         assertConsistent(root)
         assertEquals(
-            listOf("PROCESS-NAME,org.telegram.messenger,机场", "IP-CIDR6,2001:db8::/32,DIRECT",
+            listOf(Generator.LOOPBACK, "PROCESS-NAME,org.telegram.messenger,机场", "IP-CIDR6,2001:db8::/32,DIRECT",
                 "DOMAIN-SUFFIX,example.org,DIRECT", "MATCH,机场"),
             root.ruleLines,
         )
@@ -85,7 +86,7 @@ class GeneratorTest {
     @Test fun `airport rules pointing at missing groups are repaired`() {
         val content = airport.replace("MATCH,机场", "IP-CIDR,1.1.1.0/24,Netflix,no-resolve'\n  - 'MATCH,Final")
         assertEquals(
-            listOf("DOMAIN-SUFFIX,example.org,DIRECT", "IP-CIDR,1.1.1.0/24,机场,no-resolve", "MATCH,机场"),
+            listOf(Generator.LOOPBACK, "DOMAIN-SUFFIX,example.org,DIRECT", "IP-CIDR,1.1.1.0/24,机场,no-resolve", "MATCH,机场"),
             generate(RuleConfig(), content).ruleLines,
         )
     }
@@ -115,7 +116,7 @@ class GeneratorTest {
     @Test fun `rules pointing at a missing group fall back to the main group`() {
         val config = Scheme.apply(RuleConfig(), template("ACL4SSR_Online"))
             .copy(customRules = listOf(CustomRule("1", "DOMAIN", "a.com", "已删除的分组")))
-        assertEquals("DOMAIN,a.com,🚀 节点选择", generate(config).ruleLines.first())
+        assertEquals("DOMAIN,a.com,🚀 节点选择", generate(config).ruleLines[1])
     }
 
     @Test fun `switching scheme keeps what the user added`() {
@@ -128,7 +129,7 @@ class GeneratorTest {
         assertEquals("自选规则集和方案自带的不能重复", config.ruleSets.size, config.ruleSets.map { it.key }.toSet().size)
         val root = generate(config, sample = "custom_group")
         assertConsistent(root)
-        assertEquals("DOMAIN,a.com,我的日本", root.ruleLines.first())
+        assertEquals("DOMAIN,a.com,我的日本", root.ruleLines[1])
         assertTrue(Scheme.apply(config, null).let { it.keepsOriginal && it.groups == listOf(mine) && it.ruleSets == listOf(picked) })
     }
 
@@ -136,7 +137,7 @@ class GeneratorTest {
         val links = "trojan://pw@hk.example.com:443?sni=hk.example.com#HK\ntrojan://pw@jp.example.com:443#JP"
         val root = generate(RuleConfig(), links, sample = "links")
         assertConsistent(root)
-        assertEquals(listOf("MATCH,🚀 节点选择"), root.ruleLines)
+        assertEquals(listOf(Generator.LOOPBACK, "MATCH,🚀 节点选择"), root.ruleLines)
     }
 
     @Test fun `proxy providers are referenced by template groups`() {

@@ -1,5 +1,7 @@
 package app.subprism.ui.kit
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -17,11 +20,13 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -179,12 +184,16 @@ fun ProfileHeader(name: String, seed: String, status: String, error: Boolean) {
 }
 
 @Composable
-fun CheckCircle(checked: Boolean) = Box(
-    Modifier.size(24.dp).clip(CircleShape)
-        .then(
-            if (checked) Modifier.background(palette.accent)
-            else if (telegram) Modifier.border(1.5.dp, palette.tertiary, CircleShape)
-            else Modifier.background(palette.fill),
-        ),
-    Alignment.Center,
-) { if (checked) Icon(Icons.Check, Color.White, size = 16.dp) }
+fun CheckCircle(checked: Boolean) {
+    val fill by animateFloatAsState(if (checked) 1f else 0f, if (checked) Motion.bouncy() else tween(140), label = "check")
+    Box(
+        Modifier.size(24.dp).clip(CircleShape)
+            .then(if (telegram) Modifier.border(1.5.dp, palette.tertiary, CircleShape) else Modifier.background(palette.fill)),
+        Alignment.Center,
+    ) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { scaleX = fill; scaleY = fill }.background(palette.accent, CircleShape),
+            Alignment.Center,
+        ) { Icon(Icons.Check, Color.White, size = 16.dp) }
+    }
+}

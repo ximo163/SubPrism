@@ -172,13 +172,13 @@ private fun RuleList(title: String, belongs: (CustomRule) -> Boolean, empty: Str
 }
 
 @Composable
-fun RuleEdit(id: String?) {
+fun RuleEdit(id: String?, initialType: RuleType = RuleType.SUFFIX) {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
     val overlay = LocalOverlay.current
     val state by repository.state.collectAsState()
     val old = remember { state.rules.customRules.firstOrNull { it.id == id } }
-    var type by rememberSaveable { mutableStateOf(RuleType.of(old?.type ?: "") ?: RuleType.SUFFIX) }
+    var type by rememberSaveable { mutableStateOf(RuleType.of(old?.type ?: "") ?: initialType) }
     var value by rememberSaveable { mutableStateOf(old?.value.orEmpty()) }
     var policy by rememberSaveable { mutableStateOf(old?.policy ?: Policy.PROXY) }
     val normalized = Rules.normalize(type, value)

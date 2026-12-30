@@ -1,5 +1,6 @@
 package app.subprism
 
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
@@ -19,9 +20,13 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import app.subprism.data.Clash
 import app.subprism.data.ConfigProvider
+import app.subprism.data.LinkServer
+import app.subprism.data.LinkService
 import java.io.File
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.URL
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -165,6 +170,8 @@ class FlowTest {
         shot("17-settings")
 
         verifyServedConfig()
+        verifyLinkServer()
+        importLinkIntoClash()
         importIntoClash()
 
         device.executeShellCommand("cmd uimode night yes")
@@ -248,9 +255,10 @@ class FlowTest {
         assertEquals("Test Airport", sub.name)
         val yaml = read(ConfigProvider.uri(context, sub))
         val rules = yaml.substringAfter("rules:\n").lines()
-        assertEquals("  - 'PROCESS-NAME,com.android.settings,DIRECT'", rules[0])
-        assertEquals("  - 'DOMAIN-KEYWORD,github,🚀 节点选择'", rules[1])
-        assertTrue("自选规则集应排在方案之前", rules[2].contains("discord", ignoreCase = true))
+        assertEquals("  - 'IP-CIDR,127.0.0.1/32,DIRECT,no-resolve'", rules[0])
+        assertEquals("  - 'PROCESS-NAME,com.android.settings,DIRECT'", rules[1])
+        assertEquals("  - 'DOMAIN-KEYWORD,github,🚀 节点选择'", rules[2])
+        assertTrue("自选规则集应排在方案之前", rules[3].contains("discord", ignoreCase = true))
         assertTrue(yaml.contains("我的日本"))
         assertTrue(context.repository.state.value.subscriptions.single().servedAt > 0)
 
@@ -267,14 +275,46 @@ class FlowTest {
 
     private fun read(uri: Uri): String = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
 
-    private fun importIntoClash() {
-        val before = System.currentTimeMillis()
+    /** 本机链接：能取到配置、带流量信息；端口被占用时提示失败，换端口后恢复。 */
+    private fun verifyLinkServer() {
+        val app = context.applicationContext as App
+        fun sub() = app.repository.state.value.subscriptions.single()
+        fun open(path: String) = URL("http://127.0.0.1:${app.repository.state.value.port}/$path").openConnection() as HttpURLConnection
         tap("订阅")
-        shot("17a-home")
-        tap("Test Airport")
-        await("重新导入 Clash Meta")
-        if (Clash.installed(context) == null) return
-        tap("重新导入 Clash Meta")
+        await("监听成功")
+        shot("25-link-on")
+        open(sub().token).let { c ->
+            assertEquals(200, c.responseCode)
+            assertTrue(c.getHeaderField("Subscription-Userinfo").contains("total=214748364800"))
+            assertTrue(c.inputStream.readBytes().decodeToString().contains("proxy-groups:"))
+        }
+        assertEquals(404, open("wrong").responseCode)
+
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { busy ->
+            app.repository.update { it.copy(port = busy.localPort) }
+            LinkService.sync(context, app.repository.state.value)
+            await("监听失败，端口被占用")
+            shot("26-link-failed")
+            tap("换一个端口")
+            await("监听成功")
+            assertTrue(app.repository.state.value.port != busy.localPort)
+            assertEquals(200, open(sub().token).responseCode)
+        }
+    }
+
+    /** 把本机链接交给真正的 Clash：此时 SubPrism 在后台，服务必须仍能应答。 */
+    private fun importLinkIntoClash() {
+        val clash = Clash.installed(context) ?: return
+        val state = context.repository.state.value
+        val link = Uri.parse("clash://install-config").buildUpon()
+            .appendQueryParameter("url", LinkServer.url(state.port, state.subscriptions.single())).appendQueryParameter("name", "link").build()
+        val before = System.currentTimeMillis()
+        rule.activity.startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(clash))
+        saveInClash(before)
+        shot("27-link-imported")
+    }
+
+    private fun saveInClash(before: Long) {
         val save = device.wait(Until.findObject(By.desc("Save")), 30_000)
         assertTrue("没有打开 Clash 的导入页", save != null)
         device.takeScreenshot(File(shots, "18-clash-import.png"))
@@ -287,6 +327,17 @@ class FlowTest {
         device.takeScreenshot(File(shots, "19-clash-saved.png"))
         assertTrue("Clash 没有来取配置", served())
         assertTrue("Clash 没有接受这份配置", closed)
+    }
+
+    private fun importIntoClash() {
+        val before = System.currentTimeMillis()
+        tap("订阅")
+        shot("17a-home")
+        tap("Test Airport")
+        await("重新导入 Clash Meta")
+        if (Clash.installed(context) == null) return
+        tap("重新导入 Clash Meta")
+        saveInClash(before)
 
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName))
         await("打开 Clash Meta")

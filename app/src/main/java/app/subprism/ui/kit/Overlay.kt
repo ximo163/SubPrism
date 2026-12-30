@@ -3,9 +3,12 @@ package app.subprism.ui.kit
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -114,12 +117,12 @@ private fun Modal(modal: Any, onGone: () -> Unit) {
     }
     when (modal) {
         is Overlay.Sheet -> Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
-            AnimatedVisibility(visible, enter = slideInVertically(tween(280)) { it }, exit = slideOutVertically(tween(220)) { it }) {
+            AnimatedVisibility(visible, enter = slideInVertically(spring(0.84f, 380f)) { it }, exit = slideOutVertically(tween(240, easing = Motion.push)) { it }) {
                 if (telegram) TelegramSheet(modal, ::close) else SheetBody(modal, ::close)
             }
         }
         is Overlay.Alert -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-            AnimatedVisibility(visible, enter = fadeIn(tween(180)), exit = fadeOut(tween(150))) {
+            AnimatedVisibility(visible, enter = fadeIn(tween(160)) + scaleIn(spring(0.72f, 520f), 1.14f), exit = fadeOut(tween(150)) + scaleOut(tween(150), 0.95f)) {
                 if (telegram) TelegramAlert(modal, ::close) else AlertBody(modal, ::close)
             }
         }

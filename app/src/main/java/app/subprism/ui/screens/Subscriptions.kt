@@ -3,8 +3,7 @@ package app.subprism.ui.screens
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,11 +32,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import app.subprism.core.text
 import app.subprism.data.Clash
 import app.subprism.data.Fetcher
+import app.subprism.data.LinkServer
 import app.subprism.data.Repository
 import app.subprism.data.Subscription
+import app.subprism.ui.LocalLinkServer
 import app.subprism.ui.LocalRepository
 import app.subprism.ui.kit.AddButton
 import app.subprism.ui.kit.Avatar
@@ -58,11 +60,13 @@ import app.subprism.ui.kit.TextAction
 import app.subprism.ui.kit.Toggle
 import app.subprism.ui.kit.Type
 import app.subprism.ui.kit.cellPadding
+import app.subprism.ui.kit.fadePress
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
 import app.subprism.ui.kit.telegram
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -72,22 +76,32 @@ private suspend fun Repository.refreshAsync(id: String): Result<Unit> =
 @Composable
 fun SubscriptionsHome() {
     val nav = LocalNavigator.current
-    val state by LocalRepository.current.state.collectAsState()
+    val repository = LocalRepository.current
+    val context = LocalContext.current
+    val overlay = LocalOverlay.current
+    val state by repository.state.collectAsState()
+    val server by LocalLinkServer.current.state.collectAsState()
     val add = { nav.push { SubscriptionEdit(null) } }
     Screen(
         "订阅", large = true,
         add = AddButton("添加订阅", add),
     ) {
+        linkStatus(context, repository, overlay, state, server)
         if (state.subscriptions.isEmpty()) {
             item { Empty(add) }
         } else {
-            group(state.subscriptions, key = { it.id }, inset = 78.dp) { sub ->
+            group(state.subscriptions, header = "我的订阅", key = { it.id }, inset = 78.dp) { sub ->
                 Cell(
                     sub.name.ifBlank { "正在获取…" },
                     subtitle = sub.error ?: summary(sub),
                     subtitleColor = if (sub.error != null) palette.red else palette.secondary,
                     leading = { Avatar(sub.name, sub.id) },
-                    chevron = true,
+                    trailing = {
+                        Icon(
+                            Icons.Copy, palette.accent, description = "复制链接",
+                            modifier = Modifier.fadePress(scale = 0.8f) { copyLink(context, repository, overlay, sub, server) }.padding(8.dp),
+                        )
+                    },
                 ) { nav.push { SubscriptionDetail(sub.id) } }
             }
         }
@@ -101,14 +115,14 @@ private fun summary(sub: Subscription) = buildString {
 
 @Composable
 private fun Empty(add: () -> Unit) = Column(
-    Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 96.dp),
+    Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 56.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Box(Modifier.size(84.dp).clip(CircleShape).background(palette.accent.copy(alpha = 0.12f)), Alignment.Center) {
         Icon(Icons.Layers, palette.accent, size = 44.dp)
     }
     Label("还没有订阅", style = Type.title)
-    Label("填入机场的订阅链接，配好分流规则后一键导入 Clash。以后更新订阅，规则也不会丢。", style = Type.sub, color = palette.secondary, align = TextAlign.Center)
+    Label("填入机场的订阅链接，配好分流规则，再把生成的链接交给 Clash。以后更新订阅，规则也不会丢。", style = Type.sub, color = palette.secondary, align = TextAlign.Center)
     FilledButton("添加订阅", Modifier.padding(top = 8.dp), onClick = add)
 }
 
@@ -120,25 +134,11 @@ fun SubscriptionDetail(id: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by repository.state.collectAsState()
+    val server by LocalLinkServer.current.state.collectAsState()
     // 删除后的退场动画期间，仍显示进入页面时的内容
     val initial = remember { repository.subscription(id) }
     val sub = state.subscriptions.firstOrNull { it.id == id } ?: initial ?: return
     var busy by remember { mutableStateOf(false) }
-
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/yaml")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            busy = true
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val yaml = repository.generate(id)
-                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(yaml.toByteArray()) }
-                }
-            }
-            busy = false
-            result.fold({ overlay.toast("已导出") }, { overlay.alert("导出失败", it.message.orEmpty()) })
-        }
-    }
 
     fun refresh() {
         if (busy) return
@@ -150,9 +150,23 @@ fun SubscriptionDetail(id: String) {
         }
     }
 
+    fun openClash() {
+        if (!Clash.open(context)) overlay.alert("没有找到 Clash Meta", "它可能没有安装，或装在别的空间里。复制链接后手动粘贴也可以用。")
+    }
+
     fun import() {
-        if (!Clash.import(context, sub, state.updateHours)) {
-            overlay.alert("没有找到 Clash Meta", "请先安装 Clash Meta for Android。用其它客户端的话，可以导出配置文件再导入。")
+        if (!Clash.import(context, sub, state.updateHours)) return openClash()
+        scope.launch {
+            // 2.11.28 之前的 Clash 收到导入请求后会直接退出，什么也不显示。过一会儿还停在本页，就改用链接
+            val stuck = withContext(Dispatchers.Default) {
+                delay(2500)
+                (context as ComponentActivity).lifecycle.currentState == Lifecycle.State.RESUMED
+            }
+            if (!stuck) return@launch
+            copyLink(context, repository, overlay, sub, server, silent = true)
+            overlay.confirm(
+                "Clash 没有打开导入页", "旧版 Clash Meta 有这个问题。链接已经复制好了：在 Clash 里点“配置”→ 右上角加号 →“从 URL 导入”，粘贴后保存。", "打开 Clash",
+            ) { openClash() }
         }
     }
 
@@ -167,10 +181,10 @@ fun SubscriptionDetail(id: String) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!linked) FilledButton("导入 Clash Meta", enabled = sub.fetchedAt > 0) { import() }
                 else FilledButton(if (outdated) "规则有改动，去 Clash 更新" else "打开 Clash Meta", color = if (outdated) palette.orange else palette.accent) {
-                    if (!Clash.open(context)) overlay.alert("没有找到 Clash Meta", "它可能已被卸载。")
+                    openClash()
                 }
                 Label(
-                    if (!linked) "只需导入一次。之后在 Clash 里点更新，就会拿到最新节点和你的规则。"
+                    if (!linked) "导入一次即可。之后在 Clash 里点更新，就会拿到最新节点和你的规则。"
                     else "Clash 上次取走配置：${timeAgo(sub.servedAt)}",
                     Modifier.fillMaxWidth(), style = Type.caption, color = palette.secondary, align = TextAlign.Center,
                 )
@@ -193,16 +207,17 @@ fun SubscriptionDetail(id: String) {
         }
         rows(
             {
+                Cell(
+                    "复制链接", subtitle = LinkServer.url(state.port, sub), subtitleLines = 1, leading = { Badge(Icons.Link, palette.purple) },
+                    trailing = { Icon(Icons.Copy, palette.accent) },
+                ) { copyLink(context, repository, overlay, sub, server) }
+            },
+            {
                 Cell("立即更新", value = if (busy) "请稍候…" else null, leading = { Badge(Icons.Refresh, palette.accent) }) { refresh() }
             },
             {
                 Cell("节点", value = "${sub.nodeCount}", leading = { Badge(Icons.Server, palette.green) }, chevron = true) {
                     nav.push { Nodes(id) }
-                }
-            },
-            {
-                Cell("导出配置文件", leading = { Badge(Icons.Doc, palette.gray) }) {
-                    if (!busy) export.launch("${sub.name}.yaml")
                 }
             },
             if (linked) {

@@ -23,6 +23,11 @@ Clash Meta for Android 的配置来源除了 http 还支持 `content://`
 
 代价：`content://` 没有响应头，所以 Clash 里看不到流量和到期时间，这些显示在 SubPrism 的订阅详情里。
 
+## 本机链接
+
+`data/LinkServer` 在 `127.0.0.1` 上提供同样的内容，由前台服务 `LinkService` 保活：切到 Clash 后，普通后台进程几秒内就会被系统冻结。
+相比 `content://`，它能带响应头，Clash 里可以看到流量和到期时间；代价是更新时要开着 SubPrism。
+
 **安全**：Provider 必须对外导出，因为 Clash 后台更新时没有临时授权。地址里有 256 位随机口令，不知道口令读不到内容。
 
 ## 目录
@@ -37,6 +42,9 @@ Clash Meta for Android 的配置来源除了 http 还支持 `content://`
 
 ## 几个容易踩的点
 
+- **Clash 拉取链接也走自己的规则**（mihomo `component/http/http.go` 经由 `inner.HandleTcp`），所以配置的第一条必须是 `127.0.0.1` 直连。
+- **国行系统的应用列表权限** `com.android.permission.GET_INSTALLED_APPS`：未授权时系统不报错，只返回空列表，授权后必须重新读取（`data/InstalledApps.kt`）。
+- **Clash Meta 2.11.28 之前**收到 `clash://install-config` 后会直接退出，没有任何提示（上游修复 6332a9b5）。
 - **YAML 在节点树上处理，不转成对象。** `password: 0123`、`short-id: 1e5` 按类型解析再写回会变样。
 - **snakeyaml-engine 2.9 有越界 bug**：emoji 恰好跨越读取缓冲区边界时崩溃，因此缓冲区设为不小于全文长度（`core/Yaml.kt`）。
 - **策略 `@proxy`** 是内部记号，生成时换成主分组的名字，不会出现在配置里。

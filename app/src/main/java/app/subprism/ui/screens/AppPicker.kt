@@ -1,8 +1,13 @@
 package app.subprism.ui.screens
 
-import android.content.Context
-import android.content.pm.ApplicationInfo
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.util.LruCache
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -10,7 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -23,8 +31,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import app.subprism.core.CustomRule
 import app.subprism.core.RuleType
+import app.subprism.data.AppInfo
+import app.subprism.data.InstalledApps
 import app.subprism.ui.LocalRepository
 import app.subprism.ui.kit.Cell
 import app.subprism.ui.kit.CheckCircle
@@ -37,22 +49,9 @@ import app.subprism.ui.kit.Toggle
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
-import java.text.Collator
-import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-private class AppInfo(val packageName: String, val label: String, val system: Boolean)
-
-private fun installedApps(context: Context): List<AppInfo> {
-    val pm = context.packageManager
-    val collator = Collator.getInstance(Locale.CHINA)
-    return pm.getInstalledApplications(0).filter { it.packageName != context.packageName }.map {
-        val system = it.flags and ApplicationInfo.FLAG_SYSTEM != 0 && it.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
-        AppInfo(it.packageName, it.loadLabel(pm).toString(), system)
-    }.sortedWith(compareBy(collator) { it.label })
-}
 
 private val icons = LruCache<String, ImageBitmap>(300)
 
@@ -81,7 +80,19 @@ fun AppPicker() {
     val existing = remember {
         repository.state.value.rules.customRules.filter { it.type == RuleType.PROCESS.key }.associate { it.value to it.policy }
     }
-    val apps by produceState<List<AppInfo>?>(null) { value = withContext(Dispatchers.IO) { installedApps(context) } }
+    // 授权弹窗关闭、从系统设置返回时都要重读：授权之前系统只会返回空列表
+    var reload by remember { mutableIntStateOf(0) }
+    val apps by produceState<List<AppInfo>?>(null, reload) { value = withContext(Dispatchers.IO) { InstalledApps.load(context) } }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { reload++ }
+    LaunchedEffect(Unit) {
+        if (InstalledApps.hasRuntimePermission(context) && !InstalledApps.granted(context)) permission.launch(InstalledApps.PERMISSION)
+    }
+    DisposableEffect(Unit) {
+        val lifecycle = (context as ComponentActivity).lifecycle
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && apps.isNullOrEmpty()) reload++ }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     var query by remember { mutableStateOf("") }
     var showSystem by remember { mutableStateOf(false) }
     val selected = remember { mutableStateListOf<String>() }
@@ -117,7 +128,24 @@ fun AppPicker() {
         if (q.isEmpty()) rows({ Cell("显示系统应用", trailing = { Toggle(showSystem, { showSystem = it }) }) })
         when {
             apps == null -> item { EmptyText("正在读取应用列表…") }
-            shown.isEmpty() -> item { EmptyText("没有匹配的应用") }
+            apps!!.isEmpty() -> {
+                item { EmptyText("系统没有返回任何应用，通常是“读取应用列表”的权限没有生效。") }
+                rows(
+                    { Cell("重新读取", titleColor = palette.accent) { reload++ } },
+                    {
+                        Cell("去系统设置里授权", titleColor = palette.accent) {
+                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                        }
+                    },
+                    { Cell("手动填写包名", titleColor = palette.accent) { nav.replace { RuleEdit(null, RuleType.PROCESS) } } },
+                    footer = "权限状态：" + when {
+                        !InstalledApps.hasRuntimePermission(context) -> "系统没有这项权限"
+                        InstalledApps.granted(context) -> "已允许"
+                        else -> "未允许"
+                    } + " · 安卓 ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}",
+                )
+            }
+            shown.isEmpty() -> item { EmptyText(if (q.isEmpty()) "没有自己安装的应用。\n打开上面的开关可以看到系统应用。" else "没有匹配的应用") }
             else -> group(shown, key = { it.packageName }, inset = 66.dp) { app ->
                 val policy = existing[app.packageName]
                 Cell(

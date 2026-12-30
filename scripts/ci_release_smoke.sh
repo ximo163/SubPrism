@@ -34,4 +34,26 @@ sleep 4
 adb exec-out screencap -p > shots/90-release.png
 adb shell pidof $PKG
 adb shell cat $FILES/state.json | grep -q '"servedAt"'
+
+# 录一段标签切换和回弹，供人工查看动效
+adb shell screenrecord --time-limit 15 --bit-rate 6000000 /sdcard/motion.mp4 &
+sleep 2
+adb shell input swipe 900 1200 250 1200 700; sleep 1
+adb shell input swipe 900 1200 250 1200 250; sleep 1
+adb shell input swipe 900 1200 300 1200 500; sleep 1
+adb shell input tap 180 2230; sleep 1
+adb shell input swipe 540 700 540 1500 600; sleep 1
+wait
+adb pull /sdcard/motion.mp4 shots/motion.mp4
+
+# 应用列表：按界面文字点进去，确认能看到已安装的应用
+tap() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb exec-out cat /sdcard/ui.xml > ui.xml; adb shell input tap $(python3 scripts/find_text.py ui.xml "$1"); sleep 3; }
+tap 分流
+tap 指定应用走代理
+tap 添加
+sleep 3
+adb exec-out screencap -p > shots/91-release-apps.png
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb exec-out cat /sdcard/ui.xml > ui.xml
+grep -q com.github.metacubex.clash.meta ui.xml
 echo "release smoke OK"

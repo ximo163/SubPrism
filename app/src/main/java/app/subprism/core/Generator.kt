@@ -46,7 +46,7 @@ class Generator(private val loadRules: (String) -> List<String>) {
         val fallback = if (main in policies) main else resolved.first().group.name
         fun policy(name: String) = if (name in policies) name else fallback
 
-        val rules = ArrayList<String>()
+        val rules = arrayListOf(LOOPBACK)
         config.customRules.filter { it.enabled }.forEach { rules += Rules.line(it, policy(it.policy)) }
         config.ruleSets.filter { it.enabled }.forEach { set ->
             val target = policy(set.policy)
@@ -146,6 +146,8 @@ class Generator(private val loadRules: (String) -> List<String>) {
         const val DEFAULT_GROUP = "🚀 节点选择"
         private val EXTRA_POLICIES = setOf("REJECT-DROP", "PASS", "COMPATIBLE", "GLOBAL")
         private val LOGIC_RULES = setOf("AND", "OR", "NOT", "SUB-RULE")
+        /** Clash 拉取本机链接时也走自己的规则；没有这一条，请求会被送去代理节点而失败。 */
+        const val LOOPBACK = "IP-CIDR,127.0.0.1/32,DIRECT,no-resolve"
         const val TEST_URL = "http://www.gstatic.com/generate_204"
     }
 }

@@ -3,10 +3,15 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- 选择应用分流时要列出已安装的应用 -->
+    <!-- 本机链接服务，切到 Clash 后仍要能应答 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 选择应用分流时要列出已安装的应用；第二项是国行系统另设的运行时权限 -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
+    <uses-permission android:name="com.android.permission.GET_INSTALLED_APPS" />
 
     <!-- 订阅链接等同于密码：不进系统备份。部分机场只有 http，所以允许明文。 -->
     <application
@@ -30,6 +35,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".data.LinkService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="在本机回环地址上为代理客户端提供订阅配置" />
+        </service>
 
         <!-- Clash 通过 content:// 地址来取配置；地址里带随机口令，见 ConfigProvider -->
         <provider

@@ -2,7 +2,6 @@ package app.subprism.ui.kit
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +17,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
@@ -65,7 +66,7 @@ fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
         focus.clearFocus()
         keyboard?.hide()
         if (top == null) return@LaunchedEffect
-        top.offset.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+        top.offset.animateTo(0f, tween(460, easing = Motion.push))
         if (top.replaces && !top.settled) remove(stack.lastIndex - 1)
         top.settled = true
     }
@@ -76,7 +77,7 @@ fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
         keyboard?.hide()
         // 一次退多层时先拿掉中间层，动画露出的直接就是目标页
         repeat(count - 1) { remove(stack.lastIndex - 1) }
-        leaving.offset.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+        leaving.offset.animateTo(1f, tween(340, easing = Motion.push))
         remove(stack.lastIndex)
         navigator.popping = 0
     }
@@ -85,7 +86,7 @@ fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
             events.collect { top?.offset?.snapTo(it.progress) }
             navigator.pop()
         } catch (e: CancellationException) {
-            scope.launch { top?.offset?.animateTo(0f, tween(180)) }
+            scope.launch { top?.offset?.animateTo(0f, Motion.smooth()) }
             throw e
         }
     }
@@ -93,11 +94,11 @@ fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         // 只组合最上面两层；更深的页面由 SaveableStateHolder 记住滚动位置和输入内容
         if (stack.size <= 1) {
-            Layer(top != null, { parallax(top) }) { holder.SaveableStateProvider(0, root) }
+            Layer(top, top != null, { parallax(top) }) { holder.SaveableStateProvider(0, root) }
         }
         stack.takeLast(2).forEach { entry ->
             key(entry.id) {
-                Layer(entry !== top, { if (entry === top) entry.offset.value else parallax(top) }) {
+                Layer(top, entry !== top, { if (entry === top) entry.offset.value else parallax(top) }) {
                     holder.SaveableStateProvider(entry.id, entry.content)
                 }
             }
@@ -110,7 +111,12 @@ private fun parallax(top: Navigator.Entry?) = if (top == null) 0f else (top.offs
 
 /** 空的 pointerInput 用来挡住点击，避免穿透到下层页面；被盖住的页面对读屏软件隐藏。 */
 @Composable
-private fun Layer(covered: Boolean, position: () -> Float, content: @Composable () -> Unit) = Box(
+private fun Layer(top: Navigator.Entry?, covered: Boolean, position: () -> Float, content: @Composable () -> Unit) = Box(
     Modifier.fillMaxSize().graphicsLayer { translationX = position() * size.width }.pointerInput(Unit) {}
-        .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier),
+        .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
+        // 被盖住的页面随滑动变暗，显出前后层次
+        .drawWithContent {
+            drawContent()
+            if (covered && top != null) drawRect(Color.Black, alpha = 0.16f * (1f - top.offset.value).coerceIn(0f, 1f))
+        },
 ) { content() }
