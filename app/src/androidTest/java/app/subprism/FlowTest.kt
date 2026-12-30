@@ -136,6 +136,7 @@ class FlowTest {
         shot("10-rule-edit")
         tap("完成")
         await("github")
+        await("批量调整去向") // 只有一条规则时也要有入口
         tap("返回")
 
         tap("方案")

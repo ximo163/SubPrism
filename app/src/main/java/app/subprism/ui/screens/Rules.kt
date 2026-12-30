@@ -167,7 +167,7 @@ private fun RuleList(title: String, belongs: (CustomRule) -> Boolean, empty: Str
     val state by repository.state.observe()
     val list = state.rules.customRules.filter(belongs)
     Screen(title, onBack = { nav.pop() }, action = { TextAction("添加", onClick = onAdd) }) {
-        if (list.size > 1) {
+        if (list.isNotEmpty()) {
             val lost = list.count { it.policy !in repository.catalog.blocking && Scheme.isMissing(state.rules, it.policy) }
             rows({
                 Cell(
