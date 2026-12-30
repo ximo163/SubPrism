@@ -1,44 +1,56 @@
 package app.subprism.ui.kit
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
-import kotlin.math.floor
-import kotlin.math.pow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.transform
 
-/** 里程表式滚动数字：个位连续转动，低位从 9 转到 0 时带动高一位。 */
+/**
+ * 滚动数字：只有变了的那几位向上滚一格，滚完停住让人看清，再换下一个。
+ * [target] 变得再快，也按固定节奏取最新值；逐个数字地转只会是一团虚影。
+ */
 @Composable
 fun RollingNumber(target: Int, style: TextStyle, color: Color) {
-    val value by animateFloatAsState(target.toFloat(), spring(stiffness = 120f), label = "rolling")
-    val digits = target.toString().length
-    Row(Modifier.clearAndSetSemantics { contentDescription = "$target" }) {
-        for (place in digits - 1 downTo 0) {
-            val turn = wheel(value.coerceAtLeast(0f), place)
-            val digit = floor(turn).toInt()
-            val part = turn - digit
-            Box(Modifier.clipToBounds()) {
-                val fixed = style.copy(fontFeatureSettings = "tnum") // 等宽数字，转动时不左右抖
-                Label("${digit % 10}", Modifier.graphicsLayer { translationY = -part * size.height }, fixed, color)
-                Label("${(digit + 1) % 10}", Modifier.graphicsLayer { translationY = (1f - part) * size.height }, fixed, color)
+    val latest by rememberUpdatedState(target)
+    val shown by remember { snapshotFlow { latest }.paced(300) }.collectAsState(target)
+    val fixed = style.copy(fontFeatureSettings = "tnum") // 等宽数字，滚动时不左右抖
+    val text = "$shown"
+    Row(Modifier.clearAndSetSemantics { contentDescription = text }) {
+        text.forEachIndexed { i, digit ->
+            // 从个位数起编号，位数增加时原来的各位不错位
+            key(text.length - i) {
+                AnimatedContent(
+                    digit, label = "digit",
+                    transitionSpec = {
+                        (slideInVertically(tween(180)) { it } + fadeIn(tween(180))) togetherWith
+                            (slideOutVertically(tween(180)) { -it } + fadeOut(tween(120))) using SizeTransform(clip = true)
+                    },
+                ) { Label("$it", style = fixed, color = color) }
             }
         }
     }
 }
 
-/** 第 [place] 位（个位为 0）数字轮转到的位置；小数部分表示正在转向下一个数字。 */
-internal fun wheel(value: Float, place: Int): Float {
-    val scaled = value / 10f.pow(place)
-    if (place == 0) return scaled % 10f
-    val lower = wheel(value, place - 1)
-    return floor(scaled) % 10f + (lower - 9f).coerceAtLeast(0f)
-}
+/** 每隔 [millis] 毫秒最多放行一个值，中间的跳过，最后一个一定会到。 */
+internal fun <T> Flow<T>.paced(millis: Long): Flow<T> = conflate().transform { emit(it); delay(millis) }

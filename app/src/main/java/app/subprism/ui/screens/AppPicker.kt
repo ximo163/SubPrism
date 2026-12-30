@@ -62,6 +62,7 @@ import app.subprism.ui.kit.rows
 import app.subprism.ui.observe
 import app.subprism.ui.onIo
 import java.util.UUID
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -113,7 +114,12 @@ fun AppPicker() {
     var reload by remember { mutableIntStateOf(0) }
     val progress = remember { MutableStateFlow(0 to 0) }
     val apps by produceState<List<AppInfo>?>(null, reload) {
-        val loaded = onIo { InstalledApps.load(context) { done, total -> progress.value = done to total } }
+        val loaded = onIo {
+            InstalledApps.load(context) { done, total ->
+                ensureActive() // 已经开始重读的，这一遍立即停下，否则两遍的进度会混在一起来回跳
+                progress.value = done to total
+            }
+        }
         nav.awaitSettled()
         value = loaded
     }
@@ -123,8 +129,12 @@ fun AppPicker() {
     }
     DisposableEffect(Unit) {
         val lifecycle = (context as ComponentActivity).lifecycle
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && apps.isNullOrEmpty()) reload++ }
-        lifecycle.addObserver(observer)
+        var registered = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (registered && event == Lifecycle.Event.ON_RESUME && apps.isNullOrEmpty()) reload++
+        }
+        lifecycle.addObserver(observer) // 注册时会立即补发一次 ON_RESUME，那不是回到前台
+        registered = true
         onDispose { lifecycle.removeObserver(observer) }
     }
     var query by remember { mutableStateOf("") }
