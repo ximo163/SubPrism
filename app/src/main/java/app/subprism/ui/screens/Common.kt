@@ -3,9 +3,11 @@ package app.subprism.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,12 +15,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.subprism.core.Expiry
 import app.subprism.core.Generator
 import app.subprism.core.Policy
 import app.subprism.core.RuleConfig
+import app.subprism.core.Traffic
+import app.subprism.ui.kit.Label
 import app.subprism.ui.kit.Motion
 import app.subprism.ui.kit.Option
 import app.subprism.ui.kit.Overlay
+import app.subprism.ui.kit.Type
 import app.subprism.ui.kit.palette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -76,4 +82,23 @@ fun TrafficBar(ratio: Float, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(palette.fill)) {
         Box(Modifier.fillMaxWidth(fill.coerceIn(0f, 1f)).fillMaxHeight().background(color, CircleShape))
     }
+}
+
+@Composable
+fun expiryColor(expiry: Expiry): Color = when (expiry.level) {
+    Expiry.Level.NORMAL -> palette.secondary
+    Expiry.Level.SOON -> palette.orange
+    Expiry.Level.URGENT -> palette.red
+}
+
+/** 首页订阅下方的一块：剩余流量、到期时间、余量条。机场没给的部分不显示。 */
+@Composable
+fun TrafficSummary(traffic: Traffic) {
+    val ratio = traffic.leftRatio
+    val expiry = Expiry.of(traffic.expireAt)
+    Row(Modifier.fillMaxWidth()) {
+        Label(if (ratio != null) "剩余 ${bytes(traffic.left)}" else "", Modifier.weight(1f), style = Type.sub, color = palette.secondary, maxLines = 1)
+        if (expiry != null) Label(expiry.text, style = Type.sub, color = expiryColor(expiry), maxLines = 1)
+    }
+    if (ratio != null) TrafficBar(ratio, Modifier.padding(top = 6.dp, bottom = 2.dp))
 }

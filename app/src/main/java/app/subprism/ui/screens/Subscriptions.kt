@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import app.subprism.core.Expiry
 import app.subprism.core.text
 import app.subprism.data.Clash
 import app.subprism.data.Fetcher
@@ -96,7 +97,7 @@ fun SubscriptionsHome() {
                     subtitle = sub.error ?: summary(sub),
                     subtitleColor = if (sub.error != null) palette.red else palette.secondary,
                     leading = { Avatar(sub.name, sub.id) },
-                    below = sub.traffic?.leftRatio?.let { ratio -> { TrafficBar(ratio, Modifier.padding(top = 7.dp, bottom = 2.dp)) } },
+                    below = sub.traffic?.let { traffic -> { TrafficSummary(traffic) } },
                     trailing = {
                         Icon(
                             Icons.Copy, palette.accent, description = "复制链接",
@@ -109,10 +110,7 @@ fun SubscriptionsHome() {
     }
 }
 
-private fun summary(sub: Subscription) = buildString {
-    append("${sub.nodeCount} 个节点 · ${timeAgo(sub.fetchedAt)}更新")
-    sub.traffic?.let { append("\n剩余 ${bytes(it.left)}，共 ${bytes(it.total)}") }
-}
+private fun summary(sub: Subscription) = "${sub.nodeCount} 个节点 · ${timeAgo(sub.fetchedAt)}更新"
 
 @Composable
 private fun Empty(add: () -> Unit) = Column(
@@ -219,7 +217,10 @@ fun SubscriptionDetail(id: String) {
                         Label("共 ${bytes(traffic.total)}", color = palette.secondary)
                     }
                     traffic.leftRatio?.let { TrafficBar(it) }
-                    if (traffic.expireAt > 0) Label("${date(traffic.expireAt)} 到期", style = Type.caption, color = palette.secondary)
+                    Expiry.of(traffic.expireAt)?.let { expiry ->
+                        val date = date(traffic.expireAt)
+                        Label(if (expiry.near) "$date，${expiry.text}" else "$date 到期", style = Type.caption, color = expiryColor(expiry))
+                    }
                 }
             }, header = "流量")
         }
