@@ -53,6 +53,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // 测试直接读内置规则，并产出配置样本给 CI 校验；不登记的话 Gradle 会错用缓存
+    testOptions.unitTests.all {
+        it.inputs.dir("src/main/assets")
+        it.inputs.property("sample", System.getenv("SUBPRISM_SAMPLE").orEmpty())
+        it.outputs.dir(layout.buildDirectory.dir("samples"))
+    }
     // 该检查对带 key 参数的 produceState 会误报
     lint { disable += "ProduceStateDoesNotAssignValue" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1,LICENSE*,NOTICE*}" }
