@@ -162,6 +162,14 @@ class GeneratorTest {
         for (pad in 1015..1030) assertTrue("offset $pad", Yaml.parseMapping("a: ${"x".repeat(pad)}🇭🇰🎯\nb: 1") != null)
     }
 
+    @Test fun `preview lists exactly the rules written to the file, with their origin`() {
+        val config = Scheme.apply(RuleConfig(customRules = listOf(CustomRule("1", "DOMAIN", "a.com"))), template("ACL4SSR_Online"))
+        val result = generator.generate(Source.parse(airport), config)
+        assertEquals(Yaml.parseMapping(result.yaml)!!.ruleLines, result.rules.map { it.text })
+        assertEquals(listOf("SubPrism", "我的规则", "LocalAreaNetwork"), result.rules.map { it.from }.distinct().take(3))
+        assertEquals("兜底", result.rules.last().from)
+    }
+
     @Test fun `html error page is rejected with a readable message`() {
         val e = runCatching { Source.parse("<html><body>403</body></html>") }.exceptionOrNull()
         assertTrue(e is IllegalArgumentException)

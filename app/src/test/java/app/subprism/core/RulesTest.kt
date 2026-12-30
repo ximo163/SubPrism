@@ -1,7 +1,9 @@
 package app.subprism.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RulesTest {
@@ -25,6 +27,15 @@ class RulesTest {
         assertNull(Rules.normalize(RuleType.PORT, "70000"))
         assertNull(Rules.normalize(RuleType.PORT, "9-1"))
         assertNull(Rules.normalize(RuleType.PROCESS, ""))
+    }
+
+    @Test fun `preview search finds the rule that covers a full domain`() {
+        assertTrue(Rules.matches("DOMAIN-SUFFIX,google.com,代理", "www.google.com"))
+        assertTrue(Rules.matches("DOMAIN-KEYWORD,google,代理", "www.google.com"))
+        assertTrue(Rules.matches("PROCESS-NAME,org.telegram.messenger,代理", "Telegram"))
+        assertFalse(Rules.matches("DOMAIN-SUFFIX,google.com,代理", "notgoogle.com"))
+        assertFalse(Rules.matches("DOMAIN,google.com,代理", "www.google.com"))
+        assertFalse(Rules.matches("MATCH,代理", "www.google.com"))
     }
 
     @Test fun `policy goes before no-resolve`() {

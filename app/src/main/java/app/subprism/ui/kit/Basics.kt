@@ -10,7 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -98,6 +101,32 @@ fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = M
             Modifier.offset { IntOffset((2.dp + (47.dp - width) * side).roundToPx(), 2.dp.roundToPx()) }
                 .size(width, 27.dp).shadow(2.dp, CircleShape).background(Color.White, CircleShape),
         )
+    }
+}
+
+/** 分段选择，滑块带弹性地滑到选中项。 */
+@Composable
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val position by animateFloatAsState(selected.toFloat(), Motion.smooth(), label = "segment")
+    val shape = RoundedCornerShape(if (telegram) 6.dp else 9.dp)
+    val thumb = if (telegram) palette.accent else if (palette.text == Color.White) palette.tertiary else Color.White
+    val tick = rememberTick()
+    BoxWithConstraints(modifier.fillMaxWidth().clip(shape).background(palette.fill).padding(2.dp).height(32.dp)) {
+        val width = maxWidth / options.size
+        Box(
+            Modifier.offset { IntOffset((width * position).roundToPx(), 0) }.size(width, 32.dp)
+                .background(thumb, RoundedCornerShape(if (telegram) 5.dp else 7.dp)),
+        )
+        Row(Modifier.fillMaxSize()) {
+            options.forEachIndexed { i, text ->
+                val source = remember { MutableInteractionSource() }
+                Box(
+                    Modifier.weight(1f).fillMaxSize()
+                        .clickable(source, null, role = Role.Tab) { if (i != selected) tick(); onSelect(i) }.pressScale(source, 0.94f),
+                    Alignment.Center,
+                ) { Label(text, style = Type.sub.copy(fontWeight = FontWeight.Medium), color = if (telegram && i == selected) Color.White else palette.text) }
+            }
+        }
     }
 }
 

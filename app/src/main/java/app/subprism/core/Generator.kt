@@ -7,7 +7,10 @@ import org.snakeyaml.engine.v2.nodes.ScalarNode
 /** 订阅 + 分流规则 → Clash 配置。[loadRules] 按路径读取内置规则文件。 */
 class Generator(private val loadRules: (String) -> List<String>) {
 
-    class Result(val yaml: String, val nodeCount: Int, val ruleCount: Int)
+    /** 最终配置里的一条规则。[from] 说明它的来历，供预览时核对。 */
+    class FinalRule(val text: String, val from: String)
+
+    class Result(val yaml: String, val rules: List<FinalRule>)
 
     fun generate(source: Source, config: RuleConfig): Result {
         val original = if (config.keepsOriginal) source.root.items("proxy-groups").filterIsInstance<MappingNode>() else emptyList()
@@ -46,17 +49,18 @@ class Generator(private val loadRules: (String) -> List<String>) {
         val fallback = if (main in policies) main else resolved.first().group.name
         fun policy(name: String) = if (name in policies) name else fallback
 
-        val rules = arrayListOf(LOOPBACK)
-        config.customRules.filter { it.enabled }.forEach { rules += Rules.line(it, policy(it.policy)) }
+        val rules = arrayListOf(FinalRule(LOOPBACK, "SubPrism"))
+        config.customRules.filter { it.enabled }.forEach { rules += FinalRule(Rules.line(it, policy(it.policy)), "我的规则") }
         config.ruleSets.filter { it.enabled }.forEach { set ->
             val target = policy(set.policy)
             val lines = set.inline?.let(::listOf) ?: loadRules(set.path!!)
-            lines.forEach { rules += Rules.withPolicy(it, target) }
+            val from = set.path?.substringAfterLast('/') ?: "方案"
+            lines.forEach { rules += FinalRule(Rules.withPolicy(it, target), from) }
         }
         val known = policies + nodeNames + EXTRA_POLICIES
         val kept = if (config.keepsOriginal) source.root.ruleLines.map { repair(it, known, fallback) } else emptyList()
-        rules += kept
-        if (kept.none { it.startsWith("MATCH,") }) rules += "MATCH,${policy(config.finalPolicy)}"
+        kept.forEach { rules += FinalRule(it, "机场") }
+        if (kept.none { it.startsWith("MATCH,") }) rules += FinalRule("MATCH,${policy(config.finalPolicy)}", "兜底")
 
         // 机场的其它设置（dns、hosts、rule-providers……）原样保留，只换节点、分组和规则
         val head = Yaml.edit(
@@ -71,9 +75,9 @@ class Generator(private val loadRules: (String) -> List<String>) {
         val yaml = buildString {
             append(Yaml.write(head))
             append("rules:\n")
-            rules.forEach { append("  - '").append(it.replace("'", "''")).append("'\n") }
+            rules.forEach { append("  - '").append(it.text.replace("'", "''")).append("'\n") }
         }
-        return Result(yaml, proxies.size, rules.size)
+        return Result(yaml, rules)
     }
 
     /** 机场规则指向不存在的分组时改走主分组，否则 Clash 会拒绝整份配置。 */

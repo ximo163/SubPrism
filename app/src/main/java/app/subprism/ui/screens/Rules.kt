@@ -82,6 +82,13 @@ fun RulesHome() {
                 }
             },
             header = "基础分流", inset = 58.dp,
+        )
+        rows(
+            {
+                Cell("预览最终规则", subtitle = "按生效顺序查看、搜索", leading = { Badge(Icons.Search, palette.red) }, chevron = true) {
+                    openPreview(repository, nav, overlay)
+                }
+            },
             footer = "所有订阅共用这一套规则。改完后，到 Clash 里更新一次配置即可生效。",
         )
     }

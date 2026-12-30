@@ -116,6 +116,9 @@ class Repository(private val context: Context) {
         return generator.generate(source, state.value.rules).yaml
     }
 
+    /** 预览用：以缓存的订阅和当前规则生成，不联网；还没有缓存时才去拉取。 */
+    fun preview(id: String): Generator.Result = generator.generate(cached(id) ?: refresh(id), state.value.rules)
+
     /** 供 Clash 读取。 */
     fun serve(token: String): String? {
         val sub = state.value.subscriptions.firstOrNull { it.token == token } ?: return null

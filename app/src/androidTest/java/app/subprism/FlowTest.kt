@@ -170,6 +170,17 @@ class FlowTest {
         await("其余流量")
         shot("16-rules-done")
 
+        tap("预览最终规则")
+        await("com.android.settings")
+        shot("16a-preview")
+        type("www.epicgames.com")
+        await("找到", substring = true)
+        await("epicgames.com")
+        shot("16b-preview-search")
+        tap("完整文件")
+        await("文件里没有找到")
+        tap("返回")
+
         tap("设置")
         shot("17-settings")
 

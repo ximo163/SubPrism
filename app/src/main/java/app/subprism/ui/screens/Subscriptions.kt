@@ -233,12 +233,15 @@ fun SubscriptionDetail(id: String) {
                 Cell("立即更新", value = if (busy) "请稍候…" else null, leading = { Badge(Icons.Refresh, palette.accent) }) { refresh() }
             },
             {
+                Cell("预览最终规则", leading = { Badge(Icons.Search, palette.orange) }, chevron = true) { nav.push { RulesPreview(id) } }
+            },
+            {
                 Cell("节点", value = "${sub.nodeCount}", leading = { Badge(Icons.Server, palette.green) }, chevron = true) {
                     nav.push { Nodes(id) }
                 }
             },
             {
-                Cell("导出配置文件", subtitle = "可以打开核对最终的分流规则", leading = { Badge(Icons.Doc, palette.gray) }) {
+                Cell("导出配置文件", leading = { Badge(Icons.Doc, palette.gray) }) {
                     if (!busy) export.launch("${sub.name}.yaml")
                 }
             },

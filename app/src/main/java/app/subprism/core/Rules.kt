@@ -69,4 +69,21 @@ object Rules {
         val base = rule.removeSuffix(",no-resolve")
         return if (base.length == rule.length) "$rule,$policy" else "$base,$policy,no-resolve"
     }
+
+    /**
+     * 预览里的搜索：文字包含，或者 [query] 是完整域名且会被这条域名规则匹配。
+     * 后者必不可少：搜 www.google.com 时，真正生效的是 DOMAIN-SUFFIX,google.com，光比对文字找不到。
+     */
+    fun matches(rule: String, query: String): Boolean {
+        val q = query.trim().lowercase()
+        if (q.isEmpty() || rule.lowercase().contains(q)) return true
+        if ('.' !in q) return false
+        val (type, value) = rule.split(',').takeIf { it.size >= 3 } ?: return false
+        val v = value.lowercase()
+        return when (type) {
+            "DOMAIN-SUFFIX" -> q == v || q.endsWith(".$v")
+            "DOMAIN-KEYWORD" -> v in q
+            else -> false
+        }
+    }
 }
