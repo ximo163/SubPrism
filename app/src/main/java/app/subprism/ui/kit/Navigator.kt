@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
@@ -53,6 +54,7 @@ val LocalNavigator = staticCompositionLocalOf<Navigator> { error("no navigator")
 fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
     val holder = rememberSaveableStateHolder()
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val stack = navigator.stack
     val top = stack.lastOrNull()
@@ -61,6 +63,7 @@ fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
 
     LaunchedEffect(top) {
         focus.clearFocus()
+        keyboard?.hide()
         if (top == null) return@LaunchedEffect
         top.offset.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
         if (top.replaces && !top.settled) remove(stack.lastIndex - 1)
@@ -70,6 +73,7 @@ fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
         val count = navigator.popping
         if (count == 0) return@LaunchedEffect
         val leaving = stack.last()
+        keyboard?.hide()
         // 一次退多层时先拿掉中间层，动画露出的直接就是目标页
         repeat(count - 1) { remove(stack.lastIndex - 1) }
         leaving.offset.animateTo(1f, tween(260, easing = FastOutSlowInEasing))

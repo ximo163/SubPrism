@@ -3,6 +3,7 @@ package app.subprism
 import android.net.Uri
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -52,7 +53,7 @@ class FlowTest {
         device.takeScreenshot(File(shots, "$name.png"))
     }
 
-    private fun node(text: String): SemanticsNodeInteraction = rule.onAllNodesWithText(text).onLast()
+    private fun node(text: String): SemanticsNodeInteraction = rule.onAllNodes(hasText(text) and !hasSetTextAction()).onLast()
     private fun await(text: String, substring: Boolean = false) = rule.waitUntil(20_000) {
         rule.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty()
     }
@@ -126,8 +127,8 @@ class FlowTest {
         shot("13-rulesets")
         tap("添加")
         await("规则库")
-        type("Epic")
-        tap("Epic")
+        type("Discord")
+        tap("Discord")
         tap("为这 1 个规则集选择去向")
         tap("走代理")
         await("规则集")
@@ -169,7 +170,7 @@ class FlowTest {
         val rules = yaml.substringAfter("rules:\n").lines()
         assertEquals("  - 'PROCESS-NAME,com.android.settings,DIRECT'", rules[0])
         assertEquals("  - 'DOMAIN-KEYWORD,github,🚀 节点选择'", rules[1])
-        assertTrue("自选规则集应排在方案之前", rules[2].contains("epic", ignoreCase = true) || rules[2].contains("unreal", ignoreCase = true))
+        assertTrue("自选规则集应排在方案之前", rules[2].contains("discord", ignoreCase = true))
         assertTrue(yaml.contains("我的日本"))
         assertTrue(context.repository.state.value.subscriptions.single().servedAt > 0)
 

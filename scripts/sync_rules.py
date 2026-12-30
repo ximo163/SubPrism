@@ -39,6 +39,16 @@ TITLE_WORDS = {
 }
 
 
+# 文件里没写说明的常用规则集，补一句中文，方便挑选
+NOTES = {
+    "Apple": "苹果服务", "BanAD": "常见广告", "BanProgramAD": "应用内广告", "ChinaCompanyIp": "国内大厂的 IP",
+    "ChinaDomain": "国内常用网站", "Download": "下载工具", "GoogleCN": "谷歌在国内可直连的服务",
+    "LocalAreaNetwork": "局域网和内网地址", "Microsoft": "微软服务", "Netflix": "奈飞", "OneDrive": "微软云盘",
+    "ProxyGFWlist": "被屏蔽的网站（完整）", "ProxyLite": "被屏蔽的网站（精简）", "Telegram": "电报",
+    "UnBan": "容易被误拦的正常网站", "Xbox": "微软游戏平台",
+}
+
+
 def clean_rules(text):
     out = []
     for line in text.splitlines():
@@ -139,7 +149,7 @@ def main():
         known.add(rid)
         entries.append({
             "path": rid, "name": path.stem, "source": source_of(rel),
-            "count": len(rules), "note": note_of(text),
+            "count": len(rules), "note": note_of(text) or (NOTES.get(path.stem, "") if rel.count("/") == 2 else ""),
         })
     order = [name for _, name in SOURCES]
     order.insert(0, order.pop(1))  # “常用”排在“细分”前面
