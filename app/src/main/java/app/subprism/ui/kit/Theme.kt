@@ -1,6 +1,5 @@
 package app.subprism.ui.kit
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -98,8 +97,7 @@ object Type {
 }
 
 @Composable
-fun AppTheme(style: Style, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun AppTheme(style: Style, dark: Boolean, content: @Composable () -> Unit) {
     val colors = when (style) {
         Style.IOS -> if (dark) iosDark else iosLight
         Style.TELEGRAM -> if (dark) telegramDark else telegramLight

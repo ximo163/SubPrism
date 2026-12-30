@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import app.subprism.data.Appearance
 import app.subprism.data.LinkServer
 import app.subprism.data.Repository
 import app.subprism.data.Style
@@ -37,8 +38,13 @@ val LocalLinkServer = staticCompositionLocalOf<LinkServer> { error("no link serv
 @Composable
 fun Root(repository: Repository, linkServer: LinkServer) {
     val state by repository.state.observe()
-    SystemBars(state.style)
-    AppTheme(state.style) {
+    val dark = when (state.appearance) {
+        Appearance.SYSTEM -> isSystemInDarkTheme()
+        Appearance.LIGHT -> false
+        Appearance.DARK -> true
+    }
+    SystemBars(state.style, dark)
+    AppTheme(state.style, dark) {
         val navigator = remember { Navigator() }
         val overlay = remember { Overlay() }
         CompositionLocalProvider(
@@ -56,9 +62,8 @@ fun Root(repository: Repository, linkServer: LinkServer) {
 
 /** 状态栏图标的颜色跟随风格和深浅色；切换时页面不会重建，所以在这里更新。 */
 @Composable
-private fun SystemBars(style: Style) {
+private fun SystemBars(style: Style, dark: Boolean) {
     val activity = LocalContext.current as ComponentActivity
-    val dark = isSystemInDarkTheme()
     LaunchedEffect(style, dark) {
         val onDark = SystemBarStyle.dark(Color.TRANSPARENT)
         val onLight = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)

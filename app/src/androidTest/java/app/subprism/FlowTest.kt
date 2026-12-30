@@ -24,6 +24,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import app.subprism.data.Appearance
 import app.subprism.data.Clash
 import app.subprism.data.ConfigProvider
 import app.subprism.data.LinkServer
@@ -229,6 +230,16 @@ class FlowTest {
         tap("Telegram")
         await("Telegram")
         shot("31-tg-settings")
+        // 系统是浅色时，也能单独切成深色再切回来
+        tap("深浅色")
+        shot("31a-appearance-sheet")
+        tap("深色")
+        await("深色")
+        shot("31b-tg-settings-dark")
+        assertEquals(Appearance.DARK, context.repository.state.value.appearance)
+        tap("深浅色")
+        tap("跟随系统")
+        await("跟随系统")
         tap("订阅")
         shot("32-tg-home")
         tap("Test Airport")

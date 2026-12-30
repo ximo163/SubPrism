@@ -31,6 +31,7 @@ object Icons {
     val Send = icon("M20.5 3.5L3.5 10.5l6.5 3 3 6.5z M20.5 3.5L10 13.5")
     val Refresh = icon("M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9 M19.5 4.5V9H15")
     val Flag = icon("M6 21V4 M6 4.5h12l-2.5 4 2.5 4H6")
+    val Contrast = icon("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17z M12 3.5v17 M12 8l6.5-2 M12 12h8.5 M12 16l6.5 2")
     val Info = icon("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17z M12 11v5 M12 8h.01")
 
     private fun icon(path: String, width: Float = 1.9f) =
