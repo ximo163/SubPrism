@@ -56,6 +56,7 @@ class AddButton(val description: String, val onClick: () -> Unit)
  * 页面骨架。[large] 表示首页：iOS 用大标题，随内容滚走后小标题淡入；Telegram 在顶栏里放分区标签。
  * [search] 固定在导航栏下方，[bottom] 固定在页面底部。
  * 内容分成几页时传 [pages] 和固定在顶部的 [segments]，每页各有一个列表，[content] 的参数是页码。
+ * 可能有几万条的列表传 [position]：显示快速滚动条，拖动时用它说明滚到了哪里（参数是页码和条目序号）。
  */
 @Composable
 fun Screen(
@@ -68,6 +69,7 @@ fun Screen(
     bottom: (@Composable () -> Unit)? = null,
     pages: Pages? = null,
     segments: (@Composable () -> Unit)? = null,
+    position: ((page: Int, index: Int) -> String?)? = null,
     content: LazyListScope.(page: Int) -> Unit,
 ) {
     val lists = List(pages?.pager?.pageCount ?: 1) { rememberLazyListState() }
@@ -100,6 +102,10 @@ fun Screen(
                 pages.pager, Modifier.fillMaxSize().rubberBand(Orientation.Horizontal).then(pages.gestures),
                 beyondViewportPageCount = 1, userScrollEnabled = false,
             ) { list(it) }
+            if (position != null) {
+                val page = pages?.pager?.currentPage ?: 0
+                FastScroller(lists[page], top, if (bottom == null) below else 0.dp) { position(page, it) }
+            }
             if (telegram) {
                 if (segments != null) Box(Modifier.padding(top = top - segmentsHeight).background(palette.background)) { Segments(segments) }
                 if (!sharedBar) TelegramBar(title, onBack, action, search)

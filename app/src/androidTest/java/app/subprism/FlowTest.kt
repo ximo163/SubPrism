@@ -187,6 +187,7 @@ class FlowTest {
         node("github").performTouchInput { swipe(center, center - Offset(0f, 150f), durationMillis = 60) }
         rule.waitForIdle()
         rule.onAllNodes(hasText("github") and !hasSetTextAction()).assertCountEquals(0)
+        fastScroll()
         type("www.epicgames.com")
         await("靠前的先生效", substring = true)
         await("epicgames.com")
@@ -345,6 +346,26 @@ class FlowTest {
     private fun back() {
         rule.onAllNodes(hasContentDescription("返回")).onLast().performClick()
         rule.waitForIdle()
+    }
+
+    /** 按住右侧滑块，一下拖到底，再一下拖回顶部。 */
+    private fun fastScroll() {
+        fun thumb() = rule.onNode(hasContentDescription("快速滚动"))
+        fun last() = rule.onAllNodesWithText("兜底 · 兜底", substring = true).fetchSemanticsNodes().size
+        assertEquals(0, last())
+        thumb().performTouchInput { down(center); moveBy(Offset(0f, 700f)) }
+        shot("16g-preview-fast-scroll")
+        thumb().performTouchInput { moveBy(Offset(0f, 5000f)) }
+        rule.waitForIdle()
+        assertEquals("应到最后一条", 1, last())
+        shot("16h-preview-fast-scroll-end")
+        thumb().performTouchInput { up() }
+        thumb().performTouchInput { swipe(center, center - Offset(0f, 5000f), 300) }
+        await("com.android.settings")
+        rule.waitUntil(20_000) {
+            rule.mainClock.advanceTimeBy(500)
+            rule.onAllNodes(hasContentDescription("快速滚动")).fetchSemanticsNodes().isEmpty() // 停下后自己消失
+        }
     }
 
     /** 左右滑动切换“规则”和“完整文件”；完整文件拖开以后，往右滑先回到行首，再滑才翻页。 */

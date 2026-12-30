@@ -58,6 +58,11 @@ tap 按生效顺序查看
 adb exec-out screencap -p > shots/92-release-preview.png
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null
 adb exec-out cat /sdcard/ui.xml | grep -oE '共 [0-9]+ 条' | head -1
+# 先划一下让快速滚动条出现，再按住滑块慢慢往下拖，途中截图
+adb shell "input swipe 540 1500 540 1200 100; input swipe 1062 665 1062 1700 4000" &
+sleep 3
+adb exec-out screencap -p > shots/93-release-fast-scroll.png
+wait
 echo "preview skipped frames: $(adb logcat -d --pid=$(adb shell pidof $PKG) | grep -oE 'Skipped [0-9]+ frames' | tr '\n' ' ')"
 adb shell input keyevent 4
 sleep 2

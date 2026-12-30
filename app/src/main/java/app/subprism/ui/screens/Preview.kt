@@ -136,6 +136,12 @@ fun RulesPreview(id: String) {
         "最终规则", onBack = { nav.pop() },
         search = { SearchField(query, { query = it }, if (pages.pager.currentPage == 0) "搜索域名、应用、去向或来源" else "在文件里搜索") },
         pages = pages, segments = { Segmented(listOf("规则", "完整文件"), pages) },
+        position = { page, index ->
+            // 第 0 项是小标题或留白，不是内容
+            val at = (index - 1).coerceAtLeast(0)
+            if (page == 0) shown?.rows?.getOrNull(at)?.let { "${it.index + 1} · ${it.value.from}" }
+            else shown?.lines?.getOrNull(at)?.let { "第 ${it.index + 1} 行" }
+        },
     ) { page ->
         when {
             error != null -> item { EmptyText(error.message ?: "生成失败") }
