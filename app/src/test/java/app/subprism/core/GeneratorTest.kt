@@ -11,7 +11,7 @@ import org.snakeyaml.engine.v2.nodes.MappingNode
 class GeneratorTest {
     private val assets = File("src/main/assets")
     private val catalog = Json.decodeFromString<Catalog>(assets.resolve("catalog.json").readText())
-    private val generator = Generator { assets.resolve("rules/$it.list").readLines().filter(String::isNotEmpty) }
+    private val generator = Generator({ catalog.blocking }) { assets.resolve("rules/$it.list").readLines().filter(String::isNotEmpty) }
     private val samples = File("build/samples").apply { mkdirs() }
 
     private val airport = """
@@ -131,6 +131,33 @@ class GeneratorTest {
         assertConsistent(root)
         assertEquals("DOMAIN,a.com,我的日本", root.ruleLines[1])
         assertTrue(Scheme.apply(config, null).let { it.keepsOriginal && it.groups == listOf(mine) && it.ruleSets == listOf(picked) })
+    }
+
+    @Test fun `rules on a blocking group keep blocking after the scheme changes`() {
+        assertEquals(setOf("🛑 广告拦截", "🛑 全球拦截", "🍃 应用净化", "🆎 AdBlock", "🛡️ 隐私防护"), catalog.blocking)
+        val rules = listOf(
+            CustomRule("1", "DOMAIN", "ad.com", "🛑 广告拦截"), CustomRule("2", "DOMAIN", "video.com", "🎥 奈飞视频"), CustomRule("3", "DOMAIN", "a.com"),
+        )
+        val full = Scheme.apply(RuleConfig(customRules = rules), template("ACL4SSR_Online_Full"))
+        assertEquals(0, Scheme.lost(full, catalog.blocking))
+        assertEquals("DOMAIN,ad.com,🛑 广告拦截", generate(full).ruleLines[1])
+
+        val mini = Scheme.apply(full, template("ACL4SSR_Online_Mini"))
+        assertEquals("只有奈飞那条需要调整", 1, Scheme.lost(mini, catalog.blocking))
+        assertEquals(
+            listOf("DOMAIN,ad.com,REJECT", "DOMAIN,video.com,🚀 节点选择", "DOMAIN,a.com,🚀 节点选择"), generate(mini).ruleLines.subList(1, 4),
+        )
+        assertEquals("换回来自动恢复", generate(full).ruleLines, generate(Scheme.apply(mini, template("ACL4SSR_Online_Full"))).ruleLines)
+    }
+
+    @Test fun `policies change in batch, others stay`() {
+        val set = RuleSetRef("旧分组", path = "ACL4SSR/Clash/Telegram", userAdded = true)
+        val config = RuleConfig(
+            customRules = listOf(CustomRule("1", "DOMAIN", "a.com", "旧分组"), CustomRule("2", "DOMAIN", "b.com", Policy.REJECT)), ruleSets = listOf(set),
+        )
+        val changed = Scheme.setPolicy(config, setOf("1", set.key), "新分组")
+        assertEquals(listOf("新分组", Policy.REJECT), changed.customRules.map { it.policy })
+        assertEquals("新分组", changed.ruleSets.single().policy)
     }
 
     @Test fun `subscription with only share links gets a default group`() {

@@ -25,7 +25,7 @@ class Repository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
     private val file = AtomicFile(File(context.filesDir, "state.json"))
     private val sources = File(context.filesDir, "sources").apply { mkdirs() }
-    private val generator = Generator(::readRules)
+    private val generator = Generator({ catalog.blocking }, ::readRules)
 
     val catalog: Catalog by lazy {
         json.decodeFromString(context.assets.open("catalog.json").use { it.readBytes().decodeToString() })

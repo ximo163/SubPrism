@@ -26,6 +26,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import app.subprism.core.CustomRule
 import app.subprism.data.Appearance
 import app.subprism.data.Clash
 import app.subprism.data.ConfigProvider
@@ -228,7 +229,49 @@ class FlowTest {
         device.executeShellCommand("cmd uimode night no")
         Thread.sleep(2000)
         ownNodes()
+        batchPolicy()
         telegramStyle()
+    }
+
+    /** 换方案后分组没了：提醒，按原去向整段选中，一次改掉；拦截的不列出，也不会变成走代理。 */
+    private fun batchPolicy() {
+        val repository = context.repository
+        val saved = repository.state.value.rules
+        repository.updateRules {
+            it.copy(customRules = listOf(
+                CustomRule("a", "PROCESS-NAME", "com.android.settings", "🎥 奈飞视频", label = "Settings"),
+                CustomRule("b", "DOMAIN", "b.com", "🎥 奈飞视频"),
+                CustomRule("c", "DOMAIN", "c.com", "🛑 广告拦截"),
+                CustomRule("d", "DOMAIN", "d.com", "📹 油管视频"),
+                CustomRule("e", "DOMAIN", "e.com", "DIRECT"),
+            ))
+        }
+        tap("分流")
+        tap("方案")
+        tap("标准")
+        tap("更换")
+        await("3 条规则的分组不在新方案里")
+        shot("60-batch-prompt")
+        tap("去调整")
+        await("选中这 2 条")
+        rule.onAllNodesWithText("c.com").assertCountEquals(0)
+        tap("选中这 2 条")
+        shot("61-batch-selected")
+        tap("为这 2 条选择去向")
+        tap("🌍 国外媒体")
+        rule.waitForIdle()
+        fun policies() = repository.state.value.rules.customRules.associate { it.id to it.policy }
+        assertEquals(mapOf("a" to "🌍 国外媒体", "b" to "🌍 国外媒体", "c" to "🛑 广告拦截", "d" to "📹 油管视频", "e" to "DIRECT"), policies())
+        shot("62-batch-done")
+        val yaml = repository.preview(repository.state.value.subscriptions.last().id).yaml
+        assertTrue("拦截的必须继续拦截", yaml.contains("DOMAIN,c.com,REJECT"))
+        assertTrue(yaml.contains("DOMAIN,d.com,🚀 节点选择"))
+        tap("返回")
+        tap("域名和 IP")
+        await("批量调整去向")
+        shot("63-rules-missing-group")
+        tap("返回")
+        repository.updateRules { saved }
     }
 
     /** 自己搭建的节点：不同协议混着粘贴，成为独立的订阅；之后能加节点、改地址，全程不联网。 */

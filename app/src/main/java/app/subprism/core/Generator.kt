@@ -4,8 +4,8 @@ import org.snakeyaml.engine.v2.nodes.MappingNode
 import org.snakeyaml.engine.v2.nodes.Node
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 
-/** 订阅 + 分流规则 → Clash 配置。[loadRules] 按路径读取内置规则文件。 */
-class Generator(private val loadRules: (String) -> List<String>) {
+/** 订阅 + 分流规则 → Clash 配置。[loadRules] 按路径读取内置规则文件，[blocking] 是各方案里用来拦截的分组名。 */
+class Generator(private val blocking: () -> Set<String> = { emptySet() }, private val loadRules: (String) -> List<String>) {
 
     /** 最终配置里的一条规则。[from] 说明它的来历，供预览时核对。 */
     class FinalRule(val text: String, val from: String)
@@ -47,7 +47,8 @@ class Generator(private val loadRules: (String) -> List<String>) {
 
         val policies = originalNames.toSet() + resolved.map { it.group.name } + setOf(Policy.DIRECT, Policy.REJECT)
         val fallback = if (main in policies) main else resolved.first().group.name
-        fun policy(name: String) = if (name in policies) name else fallback
+        // 换方案后，指向旧拦截分组的规则必须继续拦截，不能变成走代理
+        fun policy(name: String) = if (name in policies) name else if (name in blocking()) Policy.REJECT else fallback
 
         val rules = arrayListOf(FinalRule(LOOPBACK, "SubPrism"))
         config.customRules.filter { it.enabled }.forEach { rules += FinalRule(Rules.line(it, policy(it.policy)), "我的规则") }

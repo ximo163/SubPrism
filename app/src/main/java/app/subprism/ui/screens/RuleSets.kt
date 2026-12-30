@@ -34,6 +34,8 @@ import app.subprism.ui.kit.rows
 
 private fun Repository.info(ref: RuleSetRef): RuleSetInfo? = catalog.ruleSets.firstOrNull { it.path == ref.path }
 
+fun Repository.title(ref: RuleSetRef): String = title(ref, info(ref))
+
 private fun title(ref: RuleSetRef, info: RuleSetInfo?): String = info?.name ?: when (ref.inline) {
     "GEOIP,CN" -> "中国大陆 IP"
     else -> ref.inline ?: ref.path.orEmpty()
@@ -55,8 +57,8 @@ fun RuleSets() {
             val info = repository.info(ref)
             Cell(
                 title(ref, info),
-                subtitle = "${policyTitle(ref.policy)} · ${info?.count ?: 1} 条",
-                subtitleColor = if (ref.enabled) policyColor(ref.policy) else palette.secondary, subtitleLines = 1,
+                subtitle = "${policyLabel(state.rules, ref.policy)} · ${info?.count ?: 1} 条",
+                subtitleColor = if (ref.enabled) policyColor(state.rules, ref.policy) else palette.secondary, subtitleLines = 1,
                 trailing = {
                     Toggle(ref.enabled, { on ->
                         repository.updateRules { c -> c.copy(ruleSets = c.ruleSets.map { if (it.key == ref.key) it.copy(enabled = on) else it }) }

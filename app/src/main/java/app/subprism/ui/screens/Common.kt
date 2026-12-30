@@ -21,6 +21,7 @@ import app.subprism.core.Expiry
 import app.subprism.core.Generator
 import app.subprism.core.Policy
 import app.subprism.core.RuleConfig
+import app.subprism.core.Scheme
 import app.subprism.core.Traffic
 import app.subprism.ui.kit.Label
 import app.subprism.ui.kit.Motion
@@ -44,6 +45,21 @@ fun policyColor(policy: String): Color = when (policy) {
     Policy.DIRECT -> palette.green
     Policy.REJECT -> palette.red
     else -> palette.accent
+}
+
+/** 去向的名称；分组不在当前方案里时注明。 */
+fun policyLabel(config: RuleConfig, policy: String): String =
+    policyTitle(policy) + if (Scheme.isMissing(config, policy)) "（当前方案没有）" else ""
+
+@Composable
+fun policyColor(config: RuleConfig, policy: String): Color = if (Scheme.isMissing(config, policy)) palette.orange else policyColor(policy)
+
+/** 分组不在当前方案里时，说明流量实际怎么走；正常时为 null。 */
+fun missingNote(config: RuleConfig, policy: String, blocking: Set<String>): String? = when {
+    !Scheme.isMissing(config, policy) -> null
+    policy in blocking -> "当前方案没有，按拦截处理"
+    config.keepsOriginal -> "当前方案没有，机场也没有同名分组时走主分组"
+    else -> "当前方案没有，暂时走主分组"
 }
 
 /** 选择流量去向：三个固定选项，加上当前方案里的分组。 */

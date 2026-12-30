@@ -81,7 +81,17 @@ data class RuleSetInfo(
 )
 
 @Serializable
-data class Catalog(val templates: List<Template>, val ruleSets: List<RuleSetInfo>)
+data class Catalog(val templates: List<Template>, val ruleSets: List<RuleSetInfo>) {
+    /** 各方案里用来拦截的分组（默认成员最终是 REJECT），例如“🛑 广告拦截”。同名分组在各方案里含义一致。 */
+    val blocking: Set<String> by lazy {
+        templates.flatMap { t ->
+            val groups = t.groups.associateBy { it.name }
+            groups.keys.filter { name ->
+                generateSequence(name) { groups[it]?.members?.firstOrNull()?.ref }.take(groups.size + 1).last() == Policy.REJECT
+            }
+        }.toSet()
+    }
+}
 
 @Serializable
 data class Traffic(val used: Long, val total: Long, val expireAt: Long = 0) {

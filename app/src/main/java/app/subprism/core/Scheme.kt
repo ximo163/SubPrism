@@ -22,6 +22,21 @@ object Scheme {
         )
     }
 
+    /** [policy] 指向的分组不在当前方案里：换了方案，或分组被删除。机场原规则方案下，机场仍可能有同名分组。 */
+    fun isMissing(config: RuleConfig, policy: String): Boolean =
+        policy !in Policy.builtIn && config.groups.none { it.name == policy }
+
+    /** 用户自己加的规则和规则集里，有多少项因分组不在而暂时走主分组。拦截用的分组不算，它们仍按拦截处理。 */
+    fun lost(config: RuleConfig, blocking: Set<String>): Int =
+        (config.customRules.map { it.policy } + config.ruleSets.filter { it.userAdded }.map { it.policy })
+            .count { it !in blocking && isMissing(config, it) }
+
+    /** 批量改去向。[keys] 是规则的 id 或规则集的 key。 */
+    fun setPolicy(config: RuleConfig, keys: Set<String>, policy: String): RuleConfig = config.copy(
+        customRules = config.customRules.map { if (it.id in keys) it.copy(policy = policy) else it },
+        ruleSets = config.ruleSets.map { if (it.key in keys) it.copy(policy = policy) else it },
+    )
+
     /** 把 [group] 存进 [groups] 后会不会出现互相引用的环（Clash 会拒绝加载）。 */
     fun hasCycle(groups: List<PolicyGroup>, group: PolicyGroup): Boolean {
         val byName = (groups.filter { it.name != group.name } + group).associateBy { it.name }

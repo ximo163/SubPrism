@@ -55,7 +55,7 @@ fun RulesHome() {
                 Cell("域名和 IP", subtitle = "手动填写的规则", leading = { Badge(Icons.Globe, palette.green) },
                     value = count(rules.customRules.count { it.type != RuleType.PROCESS.key }), chevron = true) { nav.push { DomainRules() } }
             },
-            header = "我的规则", footer = "优先级最高，换方案、更新订阅都不受影响。", inset = 58.dp,
+            header = "我的规则", footer = "优先级最高，换方案、更新订阅都会保留。", inset = 58.dp,
         )
         rows(
             {
@@ -111,7 +111,15 @@ private fun Schemes() {
             "方案自带的规则集和策略组会被替换，对它们的调整会丢失。你自己添加的规则、规则集和策略组都会保留。", "更换",
         ) {
             repository.updateRules { Scheme.apply(it, template) }
-            nav.pop()
+            val rules = repository.state.value.rules
+            val lost = Scheme.lost(rules, repository.catalog.blocking)
+            if (lost == 0) nav.pop()
+            else overlay.confirm(
+                "$lost 条规则的分组不在新方案里",
+                (if (rules.keepsOriginal) "机场也没有同名分组的，会暂时走机场的主分组。" else "它们会暂时走主分组“${mainGroupName(rules)}”。") +
+                    "可以现在批量换成新方案里的分组；换回原来的方案则自动恢复。",
+                "去调整",
+            ) { nav.replace { BatchPolicy(null) } }
         }
     }
 
@@ -159,13 +167,22 @@ private fun RuleList(title: String, belongs: (CustomRule) -> Boolean, empty: Str
     val state by repository.state.observe()
     val list = state.rules.customRules.filter(belongs)
     Screen(title, onBack = { nav.pop() }, action = { TextAction("添加", onClick = onAdd) }) {
+        if (list.size > 1) {
+            val lost = list.count { it.policy !in repository.catalog.blocking && Scheme.isMissing(state.rules, it.policy) }
+            rows({
+                Cell(
+                    "批量调整去向", subtitle = if (lost > 0) "$lost 条的分组不在当前方案里，暂时走主分组" else null, subtitleColor = palette.orange,
+                    titleColor = palette.accent, chevron = true,
+                ) { nav.push { BatchPolicy(belongs) } }
+            })
+        }
         if (list.isEmpty()) item { EmptyText(empty) }
         else group(list, key = { it.id }, footer = footer, inset = if (list.first().type == RuleType.PROCESS.key) 66.dp else 16.dp) { rule ->
             val isApp = rule.type == RuleType.PROCESS.key
             Cell(
                 rule.label.ifEmpty { rule.value },
-                subtitle = "${policyTitle(rule.policy)} · " + if (isApp) rule.value else RuleType.of(rule.type)?.title ?: rule.type,
-                subtitleColor = if (rule.enabled) policyColor(rule.policy) else palette.secondary,
+                subtitle = "${policyLabel(state.rules, rule.policy)} · " + if (isApp) rule.value else RuleType.of(rule.type)?.title ?: rule.type,
+                subtitleColor = if (rule.enabled) policyColor(state.rules, rule.policy) else palette.secondary,
                 subtitleLines = 1,
                 leading = if (isApp) { { AppIcon(rule.value) } } else null,
                 trailing = {
@@ -217,7 +234,8 @@ fun RuleEdit(id: String?, initialType: RuleType = RuleType.SUFFIX) {
         )
         rows(
             { Cell("流量去向", value = policyTitle(policy), chevron = true) { overlay.pickPolicy(state.rules, policy) { policy = it } } },
-            footer = if (policy == Policy.PROXY) "跟随当前方案的主分组：${mainGroupName(state.rules)}" else null,
+            footer = if (policy == Policy.PROXY) "跟随当前方案的主分组：${mainGroupName(state.rules)}"
+            else missingNote(state.rules, policy, repository.catalog.blocking),
         )
         if (old != null) {
             rows({
