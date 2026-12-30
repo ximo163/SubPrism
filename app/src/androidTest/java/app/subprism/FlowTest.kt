@@ -3,6 +3,8 @@ package app.subprism
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -13,6 +15,8 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -170,6 +174,10 @@ class FlowTest {
         tap("预览最终规则")
         await("com.android.settings")
         shot("16a-preview")
+        // 轻轻一划：手指只移动 150 像素，列表要靠惯性滑过前几行
+        node("github").performTouchInput { swipe(center, center - Offset(0f, 150f), durationMillis = 60) }
+        rule.waitForIdle()
+        rule.onAllNodes(hasText("github") and !hasSetTextAction()).assertCountEquals(0)
         type("www.epicgames.com")
         await("找到", substring = true)
         await("epicgames.com")

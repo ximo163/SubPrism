@@ -79,6 +79,7 @@ fun Screen(
             LazyColumn(
                 Modifier.fillMaxSize().rubberBand(Orientation.Vertical),
                 state = list,
+                flingBehavior = Glide,
                 contentPadding = PaddingValues(
                     top = top,
                     bottom = 32.dp + fabSpace + if (bottom == null) maxOf(below, LocalBottomBar.current) else 0.dp,

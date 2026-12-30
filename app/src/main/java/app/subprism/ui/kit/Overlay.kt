@@ -133,7 +133,7 @@ private fun Modal(modal: Any, onGone: () -> Unit) {
 private fun SheetBody(sheet: Overlay.Sheet, close: ((() -> Unit)?) -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(Modifier.navigationBarsPadding().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(shape).background(palette.cell)) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(shape).background(palette.cell), flingBehavior = Glide) {
             sheet.title?.let { title ->
                 item {
                     Label(
@@ -194,6 +194,7 @@ private fun TelegramSheet(sheet: Overlay.Sheet, close: ((() -> Unit)?) -> Unit) 
     LazyColumn(
         Modifier.fillMaxWidth().background(palette.cell).navigationBarsPadding().heightIn(max = 480.dp),
         contentPadding = PaddingValues(vertical = 8.dp),
+        flingBehavior = Glide,
     ) {
         sheet.title?.let { title ->
             item { Label(title, Modifier.fillMaxWidth().padding(21.dp, 12.dp), style = Type.sub, color = palette.secondary) }
