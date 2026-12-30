@@ -77,12 +77,23 @@ object Rules {
     fun matches(rule: String, query: String): Boolean {
         val q = query.trim().lowercase()
         if (q.isEmpty() || rule.lowercase().contains(q)) return true
-        if ('.' !in q) return false
         val (type, value) = rule.split(',').takeIf { it.size >= 3 } ?: return false
+        return covers(type, value, q)
+    }
+
+    /** 在自己加的规则里搜索，看某个应用或域名加过没有：名称、内容、去向的文字包含，或完整域名会被它匹配。 */
+    fun matches(rule: CustomRule, policyTitle: String, query: String): Boolean {
+        val q = query.trim().lowercase()
+        return listOf(rule.value, rule.label, policyTitle).any { q in it.lowercase() } || covers(rule.type, rule.value, q)
+    }
+
+    /** 完整域名 [domain] 会不会被这条域名规则匹配。 */
+    private fun covers(type: String, value: String, domain: String): Boolean {
+        if ('.' !in domain) return false
         val v = value.lowercase()
         return when (type) {
-            "DOMAIN-SUFFIX" -> q == v || q.endsWith(".$v")
-            "DOMAIN-KEYWORD" -> v in q
+            "DOMAIN-SUFFIX" -> domain == v || domain.endsWith(".$v")
+            "DOMAIN-KEYWORD" -> v in domain
             else -> false
         }
     }

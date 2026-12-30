@@ -38,6 +38,15 @@ class RulesTest {
         assertFalse(Rules.matches("MATCH,代理", "www.google.com"))
     }
 
+    @Test fun `finds whether an app or domain was already added`() {
+        val app = CustomRule("1", "PROCESS-NAME", "org.telegram.messenger", label = "Telegram")
+        listOf("telegram", "MESSENGER", "代理").forEach { assertTrue(it, Rules.matches(app, "走代理", it)) }
+        assertFalse("规则类型不是内容，不参与搜索", Rules.matches(app, "走代理", "process"))
+        val domain = CustomRule("2", "DOMAIN-SUFFIX", "google.com")
+        assertTrue(Rules.matches(domain, "走代理", " www.google.com "))
+        assertFalse(Rules.matches(domain, "走代理", "notgoogle.com"))
+    }
+
     @Test fun `policy goes before no-resolve`() {
         assertEquals("IP-CIDR,1.1.1.0/24,DIRECT,no-resolve", Rules.withPolicy("IP-CIDR,1.1.1.0/24,no-resolve", "DIRECT"))
         assertEquals("GEOIP,CN,DIRECT", Rules.withPolicy("GEOIP,CN", "DIRECT"))

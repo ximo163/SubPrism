@@ -2,6 +2,7 @@ package app.subprism
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.BackEventCompat
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
@@ -137,7 +138,16 @@ class FlowTest {
         tap("完成")
         await("github")
         await("批量调整去向") // 只有一条规则时也要有入口
-        tap("返回")
+        type("api.github.com")
+        rule.onAllNodesWithText("批量调整去向").assertCountEquals(0)
+        await("github")
+        shot("10a-rule-search")
+        rule.onAllNodes(hasSetTextAction())[0].performTextClearance()
+        type("example.org")
+        await("没有找到，说明还没加过。")
+        rule.onAllNodes(hasSetTextAction())[0].performTextClearance()
+        await("github")
+        backTwiceQuickly()
 
         tap("方案")
         await("机场原规则")
@@ -390,6 +400,28 @@ class FlowTest {
     private fun back() {
         rule.onAllNodes(hasContentDescription("返回")).onLast().performClick()
         rule.waitForIdle()
+    }
+
+    /** 返回动画还没走完又滑一次返回：两层都要退掉，不能卡在半路。 */
+    private fun backTwiceQuickly() {
+        tap("添加")
+        await("匹配方式")
+        val back = rule.activity.onBackPressedDispatcher
+        fun event(progress: Float) = BackEventCompat(0f, 900f, progress, BackEventCompat.EDGE_LEFT)
+        fun start(progress: Float) {
+            rule.runOnUiThread { back.dispatchOnBackStarted(event(0f)); back.dispatchOnBackProgressed(event(progress)) }
+            rule.mainClock.advanceTimeBy(64)
+        }
+        rule.mainClock.autoAdvance = false
+        start(0.3f)
+        rule.runOnUiThread { back.onBackPressed() }
+        rule.mainClock.advanceTimeBy(100)
+        start(0.09f)
+        rule.runOnUiThread { back.onBackPressed() }
+        rule.mainClock.autoAdvance = true
+        await("基础分流")
+        awaitGone("匹配方式")
+        awaitGone("批量调整去向")
     }
 
     /** 按住右侧滑块，一下拖到底，再一下拖回顶部。 */

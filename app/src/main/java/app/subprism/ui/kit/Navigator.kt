@@ -2,11 +2,13 @@ package app.subprism.ui.kit
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -27,6 +29,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -53,8 +57,48 @@ class Navigator {
         snapshotFlow { stack.lastOrNull()?.settled ?: true }.first { it }
     }
 
-    /** 带动画返回 [count] 层。 */
+    /** 带动画返回 [count] 层。正在返回时再调用无效，避免连点两下退两层。 */
     fun pop(count: Int = 1) { if (popping == 0) popping = count.coerceAtMost(stack.size) }
+
+    /** 页面被移除后调用，用来清掉它保存的状态。 */
+    internal var onRemoved: (Int) -> Unit = {}
+
+    private fun remove(entry: Entry) { if (stack.remove(entry)) onRemoved(entry.id) }
+    private fun removeBelow(entry: Entry) { stack.getOrNull(stack.indexOf(entry) - 1)?.let(::remove) }
+
+    /** 页面推入到位。中途被返回手势打断、手势又取消时，由 [cancelBack] 接着走完。 */
+    internal suspend fun enter(entry: Entry, spec: AnimationSpec<Float> = tween(460, easing = Motion.push)) {
+        entry.offset.animateTo(0f, spec)
+        if (entry.settled) return
+        if (entry.replaces) removeBelow(entry)
+        entry.settled = true
+    }
+
+    /** 顶层页面退出。无论动画是走完还是被打断，页面都要拿掉、[popping] 都要归零，否则之后再也无法返回。 */
+    internal suspend fun leave() {
+        val leaving = stack.last()
+        try {
+            // 一次退多层时先拿掉中间层，动画露出的直接就是目标页；还没来得及被替换掉的旧页面也算中间层
+            repeat(popping - 1 + if (leaving.replaces && !leaving.settled) 1 else 0) { removeBelow(leaving) }
+            leaving.offset.animateTo(1f, tween(340, easing = Motion.push))
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive() // 只是动画被打断，不是界面销毁
+        } finally {
+            remove(leaving)
+            popping = 0
+        }
+    }
+
+    /** 返回手势拖动顶层页面。已经在退出的页面不再受手势影响。 */
+    internal suspend fun drag(progress: Float) { if (popping == 0) stack.lastOrNull()?.offset?.snapTo(progress) }
+
+    /** 返回手势完成。上一次返回的动画还没走完时，等它结束再退下一层。 */
+    internal suspend fun back() {
+        snapshotFlow { popping }.first { it == 0 }
+        pop()
+    }
+
+    internal suspend fun cancelBack() { if (popping == 0) stack.lastOrNull()?.let { enter(it, Motion.smooth()) } }
 }
 
 val LocalNavigator = staticCompositionLocalOf<Navigator> { error("no navigator") }
@@ -68,33 +112,26 @@ fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
     val stack = navigator.stack
     val top = stack.lastOrNull()
 
-    fun remove(index: Int) = holder.removeState(stack.removeAt(index).id)
-
+    SideEffect { navigator.onRemoved = { holder.removeState(it) } }
     LaunchedEffect(top) {
         focus.clearFocus()
         keyboard?.hide()
-        if (top == null) return@LaunchedEffect
-        top.offset.animateTo(0f, tween(460, easing = Motion.push))
-        if (top.replaces && !top.settled) remove(stack.lastIndex - 1)
-        top.settled = true
+        if (top != null) navigator.enter(top)
     }
-    LaunchedEffect(navigator.popping) {
-        val count = navigator.popping
-        if (count == 0) return@LaunchedEffect
-        val leaving = stack.last()
-        keyboard?.hide()
-        // 一次退多层时先拿掉中间层，动画露出的直接就是目标页
-        repeat(count - 1) { remove(stack.lastIndex - 1) }
-        leaving.offset.animateTo(1f, tween(340, easing = Motion.push))
-        remove(stack.lastIndex)
-        navigator.popping = 0
+    LaunchedEffect(navigator) {
+        // 不用 popping 作 LaunchedEffect 的 key：同一帧内归零又置一，key 没变就不会重新执行
+        while (true) {
+            snapshotFlow { navigator.popping }.first { it > 0 }
+            keyboard?.hide()
+            navigator.leave()
+        }
     }
     PredictiveBackHandler(enabled = top != null) { events ->
         try {
-            events.collect { top?.offset?.snapTo(it.progress) }
-            navigator.pop()
+            events.collect { navigator.drag(it.progress) }
+            scope.launch { navigator.back() }
         } catch (e: CancellationException) {
-            scope.launch { top?.offset?.animateTo(0f, Motion.smooth()) }
+            scope.launch { navigator.cancelBack() }
             throw e
         }
     }

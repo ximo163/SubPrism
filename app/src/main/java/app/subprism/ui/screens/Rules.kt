@@ -29,6 +29,7 @@ import app.subprism.ui.kit.LocalNavigator
 import app.subprism.ui.kit.LocalOverlay
 import app.subprism.ui.kit.Option
 import app.subprism.ui.kit.Screen
+import app.subprism.ui.kit.SearchField
 import app.subprism.ui.kit.TextAction
 import app.subprism.ui.kit.Toggle
 import app.subprism.ui.kit.cellPadding
@@ -144,7 +145,7 @@ private fun Schemes() {
 private fun AppRules() {
     val nav = LocalNavigator.current
     RuleList(
-        "应用", { it.type == RuleType.PROCESS.key },
+        "应用", { it.type == RuleType.PROCESS.key }, hint = "搜索应用名、包名或去向",
         empty = "还没有应用规则。\n点右上角，从已安装的应用里选。", onAdd = { nav.push { AppPicker() } },
         footer = "按应用包名识别。",
     )
@@ -154,20 +155,26 @@ private fun AppRules() {
 private fun DomainRules() {
     val nav = LocalNavigator.current
     RuleList(
-        "域名和 IP", { it.type != RuleType.PROCESS.key },
+        "域名和 IP", { it.type != RuleType.PROCESS.key }, hint = "搜索域名、IP 或去向",
         empty = "还没有规则。\n可以按域名、关键词、IP 段或端口添加。", onAdd = { nav.push { RuleEdit(null) } },
         footer = "从上到下匹配，先命中的生效。",
     )
 }
 
 @Composable
-private fun RuleList(title: String, belongs: (CustomRule) -> Boolean, empty: String, footer: String, onAdd: () -> Unit) {
+private fun RuleList(title: String, belongs: (CustomRule) -> Boolean, hint: String, empty: String, footer: String, onAdd: () -> Unit) {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
     val state by repository.state.observe()
+    var query by rememberSaveable { mutableStateOf("") }
+    val q = query.trim()
     val list = state.rules.customRules.filter(belongs)
-    Screen(title, onBack = { nav.pop() }, action = { TextAction("添加", onClick = onAdd) }) {
-        if (list.isNotEmpty()) {
+    val shown = if (q.isEmpty()) list else list.filter { Rules.matches(it, policyTitle(it.policy), q) }
+    Screen(
+        title, onBack = { nav.pop() }, action = { TextAction("添加", onClick = onAdd) },
+        search = if (list.isEmpty()) null else { { SearchField(query, { query = it }, hint) } },
+    ) {
+        if (list.isNotEmpty() && q.isEmpty()) {
             val lost = list.count { it.policy !in repository.catalog.blocking && Scheme.isMissing(state.rules, it.policy) }
             rows({
                 Cell(
@@ -177,7 +184,8 @@ private fun RuleList(title: String, belongs: (CustomRule) -> Boolean, empty: Str
             })
         }
         if (list.isEmpty()) item { EmptyText(empty) }
-        else group(list, key = { it.id }, footer = footer, inset = if (list.first().type == RuleType.PROCESS.key) 66.dp else 16.dp) { rule ->
+        else if (shown.isEmpty()) item { EmptyText("没有找到，说明还没加过。") }
+        else group(shown, key = { it.id }, footer = footer, inset = if (list.first().type == RuleType.PROCESS.key) 66.dp else 16.dp) { rule ->
             val isApp = rule.type == RuleType.PROCESS.key
             Cell(
                 rule.label.ifEmpty { rule.value },
