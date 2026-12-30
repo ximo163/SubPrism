@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 验证代码压缩后的 release 包：能启动，能读写状态，能解析订阅并生成配置。CI 专用（需要可 root 的模拟器）。
 set -euo pipefail
+mkdir -p shots
 PKG=app.subprism
 FILES=/data/data/$PKG/files
 adb install -g app/build/outputs/apk/release/app-release.apk

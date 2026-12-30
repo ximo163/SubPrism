@@ -2,6 +2,7 @@ package app.subprism
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -28,6 +29,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URL
 import kotlin.concurrent.thread
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +43,9 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class FlowTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    // 默认的测试调度器会让动画在后台线程上继续执行并触发布局；换成严格按测试时钟、在主线程推进的
+    @OptIn(ExperimentalTestApi::class)
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>(StandardTestDispatcher())
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -64,7 +68,7 @@ class FlowTest {
 
     private fun node(text: String): SemanticsNodeInteraction = rule.onAllNodes(hasText(text) and !hasSetTextAction()).onLast()
     private fun await(text: String, substring: Boolean = false) = rule.waitUntil(20_000) {
-        rule.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty()
+        rule.onAllNodesWithText(text, substring).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
     }
     private fun tap(text: String) { await(text); node(text).performClick(); rule.waitForIdle() }
     private fun type(text: String, index: Int = 0) { rule.onAllNodes(hasSetTextAction())[index].performTextInput(text); rule.waitForIdle() }
@@ -95,12 +99,12 @@ class FlowTest {
         await("添加")
         tap("添加")
         await("显示系统应用")
-        rule.waitUntil(20_000) { rule.onAllNodesWithText("正在读取应用列表…").fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("正在读取应用列表…").fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty() }
         rule.onNode(isToggleable()).performClick()
         shot("06-apps")
         type("com.android.settings")
         await("com.android.settings", substring = true)
-        rule.waitUntil(20_000) { rule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Settings").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
         tap("Settings")
         shot("07-app-picked")
         tap("为这 1 个应用选择去向")
@@ -211,7 +215,7 @@ class FlowTest {
         await("添加")
         shot("36-tg-app-rules")
         tap("添加")
-        rule.waitUntil(20_000) { rule.onAllNodesWithText("正在读取应用列表…").fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("正在读取应用列表…").fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty() }
         rule.onNode(isToggleable()).performClick()
         shot("37-tg-apps")
         type("com.android.settings")

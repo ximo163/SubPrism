@@ -4,6 +4,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -140,6 +142,21 @@ fun SubscriptionDetail(id: String) {
     val sub = state.subscriptions.firstOrNull { it.id == id } ?: initial ?: return
     var busy by remember { mutableStateOf(false) }
 
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/yaml")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            busy = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val yaml = repository.generate(id)
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(yaml.toByteArray()) }
+                }
+            }
+            busy = false
+            result.fold({ overlay.toast("已导出") }, { overlay.alert("导出失败", it.message.orEmpty()) })
+        }
+    }
+
     fun refresh() {
         if (busy) return
         busy = true
@@ -218,6 +235,11 @@ fun SubscriptionDetail(id: String) {
             {
                 Cell("节点", value = "${sub.nodeCount}", leading = { Badge(Icons.Server, palette.green) }, chevron = true) {
                     nav.push { Nodes(id) }
+                }
+            },
+            {
+                Cell("导出配置文件", subtitle = "可以打开核对最终的分流规则", leading = { Badge(Icons.Doc, palette.gray) }) {
+                    if (!busy) export.launch("${sub.name}.yaml")
                 }
             },
             if (linked) {

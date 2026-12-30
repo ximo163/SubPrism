@@ -24,6 +24,8 @@
 
 用其它 Clash 客户端也可以，复制链接即可。
 
+想核对规则，在订阅详情里**导出配置文件**，自己添加的规则在 `rules:` 的开头。
+
 ## 开发
 
 需要 JDK 17 和 Android SDK（platform 35、build-tools 34.0.0），在 `local.properties` 里写 `sdk.dir`。
