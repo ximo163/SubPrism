@@ -76,6 +76,10 @@ class FlowTest {
     private fun await(text: String, substring: Boolean = false) = rule.waitUntil(20_000) {
         rule.onAllNodesWithText(text, substring).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
     }
+    /** 等页面退场完毕；输入框里的文字和下层页面上的可能相同，不能只看文字出现。 */
+    private fun awaitGone(text: String) = rule.waitUntil(20_000) {
+        rule.onAllNodesWithText(text).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
+    }
     private fun tap(text: String) { await(text); node(text).performClick(); rule.waitForIdle() }
     private fun type(text: String, index: Int = 0) { rule.onAllNodes(hasSetTextAction())[index].performTextInput(text); rule.waitForIdle() }
 
@@ -249,6 +253,7 @@ class FlowTest {
         type("hysteria2://pw@vps3.example.com:443?insecure=1#香港")
         await("认出 1 个节点")
         tap("完成")
+        awaitGone("添加节点")
         await("vps3.example.com")
         shot("52-own-nodes")
         tap("东京")
@@ -257,6 +262,7 @@ class FlowTest {
         rule.onAllNodes(hasSetTextAction())[1].performTextClearance()
         type("moved.example.com", 1)
         tap("完成")
+        awaitGone("编辑节点")
         await("moved.example.com")
         tap("返回")
         await("节点有改动，去 Clash 更新")
