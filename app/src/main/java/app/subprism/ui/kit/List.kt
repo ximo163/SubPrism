@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,7 +94,7 @@ fun Cell(
             Label(title, color = titleColor, maxLines = 2)
             if (!subtitle.isNullOrEmpty()) Label(subtitle, style = Type.sub, color = subtitleColor, maxLines = subtitleLines)
         }
-        if (value != null) Label(value, Modifier.weight(0.8f, fill = false), color = palette.secondary, maxLines = 1)
+        if (value != null) Label(value, Modifier.widthIn(max = 190.dp), color = palette.secondary, maxLines = 1)
         trailing?.invoke()
         if (chevron) Icon(Icons.Chevron, palette.tertiary, size = 16.dp)
     }
