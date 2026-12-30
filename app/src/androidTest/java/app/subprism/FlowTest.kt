@@ -287,7 +287,7 @@ class FlowTest {
     /** 上下惯性还没停时左右拖，要立刻有反应。 */
     private fun panWhileFlinging() {
         val list = rule.onAllNodes(hasScrollToIndexAction()).onLast()
-        fun lines() = rule.onAllNodesWithText("DOMAIN", substring = true).fetchSemanticsNodes().associate { it.id to it.positionInRoot }
+        fun lines() = rule.onAllNodesWithText("\"", substring = true).fetchSemanticsNodes().associate { it.id to it.positionInRoot }
         rule.mainClock.autoAdvance = false
         list.performTouchInput { swipe(center, center - Offset(0f, 600f), 80) }
         rule.mainClock.advanceTimeBy(100)
