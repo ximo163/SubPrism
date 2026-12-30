@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
@@ -182,7 +184,7 @@ class FlowTest {
         rule.waitForIdle()
         rule.onAllNodes(hasText("github") and !hasSetTextAction()).assertCountEquals(0)
         type("www.epicgames.com")
-        await("找到", substring = true)
+        await("靠前的先生效", substring = true)
         await("epicgames.com")
         shot("16b-preview-search")
         tap("完整文件")
@@ -190,6 +192,7 @@ class FlowTest {
         rule.onAllNodes(hasSetTextAction())[0].performTextClearance()
         await("proxies:")
         shot("16c-preview-file")
+        swipeBetweenPages()
         // 长行不换行，左右拖动查看
         rule.onAllNodesWithText("server: s0.example.com", substring = true).onLast().performTouchInput { swipe(centerRight, centerLeft, 200) }
         shot("16d-preview-file-panned")
@@ -293,6 +296,31 @@ class FlowTest {
     private fun back() {
         rule.onAllNodes(hasContentDescription("返回")).onLast().performClick()
         rule.waitForIdle()
+    }
+
+    /** 左右滑动切换“规则”和“完整文件”；完整文件拖开以后，往右滑先回到行首，再滑才翻页。 */
+    private fun swipeBetweenPages() {
+        fun swipe(part: Float) {
+            rule.onRoot().performTouchInput { Offset(width * part / 2, 0f).let { swipe(center - it, center + it, 150) } }
+            rule.waitForIdle()
+        }
+        fun shows(page: String) = node(page).assertIsSelected()
+        shows("完整文件")
+        swipe(0.5f)
+        shows("规则")
+        shot("16f-preview-swiped-back")
+        swipe(0.5f)
+        shows("规则") // 第一页再往右只有橡皮筋
+        swipe(-0.5f)
+        shows("完整文件")
+        swipe(-0.3f)
+        shows("完整文件")
+        swipe(0.5f)
+        shows("完整文件") // 这一下用来回到行首
+        swipe(0.5f)
+        shows("规则")
+        tap("完整文件")
+        shows("完整文件")
     }
 
     /** 上下惯性还没停时左右拖，要立刻有反应。 */

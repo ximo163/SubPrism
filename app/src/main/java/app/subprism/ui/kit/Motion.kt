@@ -61,7 +61,7 @@ object Motion {
 }
 
 /** 惯性和回弹是操作手感，不跟随系统的“动画时长缩放”，否则关掉系统动画的手机上会完全没有。 */
-private object FullSpeed : MotionDurationScale {
+internal object FullSpeed : MotionDurationScale {
     override val scaleFactor = 1f
 }
 

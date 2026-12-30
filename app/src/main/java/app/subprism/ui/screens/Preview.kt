@@ -2,8 +2,6 @@ package app.subprism.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,21 +22,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -55,7 +45,6 @@ import app.subprism.core.Rules
 import app.subprism.data.Repository
 import app.subprism.ui.LocalRepository
 import app.subprism.ui.kit.Cell
-import app.subprism.ui.kit.Glide
 import app.subprism.ui.kit.Label
 import app.subprism.ui.kit.LocalNavigator
 import app.subprism.ui.kit.Navigator
@@ -68,11 +57,9 @@ import app.subprism.ui.kit.Segmented
 import app.subprism.ui.kit.Type
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
+import app.subprism.ui.kit.rememberPages
 import app.subprism.ui.onIo
-import kotlin.math.abs
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /** 一条规则的显示内容，滚动到时才拆分。 */
 private class RuleText(text: String) {
@@ -111,8 +98,9 @@ fun RulesPreview(id: String) {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
     var query by rememberSaveable { mutableStateOf("") }
-    var mode by rememberSaveable { mutableIntStateOf(0) }
     val pan = remember { Pan() }
+    // 完整文件里左右拖是看长行；已经在行首还往右滑，才是回到上一页
+    val pages = rememberPages(2) { page, dx -> pan.state.takeIf { page == 1 && (dx < 0 || pan.offset > 0f) } }
     val measurer = rememberTextMeasurer()
     val loaded by produceState<Result<Shown>?>(null) {
         val all = onIo {
@@ -132,12 +120,12 @@ fun RulesPreview(id: String) {
     val shown = filtered
 
     // 搜索时横向移到第一处命中，否则命中的文字可能在屏幕外；清空搜索回到行首
-    LaunchedEffect(shown, mode) {
+    LaunchedEffect(shown) {
         val word = shown?.query.orEmpty()
         val line = shown?.lines?.firstOrNull()?.value.orEmpty()
         val at = if (word.isEmpty()) -1 else line.indexOf(word, ignoreCase = true)
         if (at <= 0) return@LaunchedEffect pan.moveTo(0f)
-        snapshotFlow { pan.viewport }.first { it > 0 } // 刚切到本页时还没有布局，等宽度量好
+        snapshotFlow { pan.viewport }.first { it > 0 } // 内容刚换上时还没有布局，等宽度量好
         val layout = measurer.measure(line, codeStyle, softWrap = false, maxLines = 1)
         pan.reveal(layout.getHorizontalPosition(at, usePrimaryDirection = true), layout.size.width)
     }
@@ -146,17 +134,16 @@ fun RulesPreview(id: String) {
 
     Screen(
         "最终规则", onBack = { nav.pop() },
-        search = { SearchField(query, { query = it }, if (mode == 0) "搜索域名、应用、去向或来源" else "在文件里搜索") },
-        listModifier = if (mode == 1) Modifier.panHorizontally(pan) else Modifier,
-    ) {
-        item { Segmented(listOf("规则", "完整文件"), mode, { mode = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
+        search = { SearchField(query, { query = it }, if (pages.pager.currentPage == 0) "搜索域名、应用、去向或来源" else "在文件里搜索") },
+        pages = pages, segments = { Segmented(listOf("规则", "完整文件"), pages) },
+    ) { page ->
         when {
             error != null -> item { EmptyText(error.message ?: "生成失败") }
             all == null || shown == null -> item { EmptyText("正在生成…") }
-            mode == 0 && shown.rows.isEmpty() -> item {
+            page == 0 && shown.rows.isEmpty() -> item {
                 EmptyText("没有匹配的规则。\n这类流量会走最后一条：${policyTitle(RuleText(all.rows.last().value.text).policy)}")
             }
-            mode == 0 -> group(
+            page == 0 -> group(
                 shown.rows, key = { it.index },
                 header = if (shown.query.isEmpty()) "共 ${all.rows.size} 条，从上到下匹配" else "找到 ${shown.rows.size} 条，靠前的先生效",
             ) { (index, rule) ->
@@ -208,42 +195,6 @@ private class Pan {
 }
 
 private val codeStyle = Type.caption.copy(fontFamily = FontFamily.Monospace)
-
-/**
- * 左右拖动。不能用普通的 scrollable：列表还在惯性滑动时，手指一按下就会被纵向滚动独占，横向要等它停稳才有机会。
- * 这里抢在列表之前看到触摸（Initial），手指移动超过阈值后按主方向决定归属：横向就接管，纵向原样放行。
- */
-private fun Modifier.panHorizontally(pan: Pan): Modifier = composed {
-    val scope = rememberCoroutineScope()
-    pointerInput(pan) {
-        var fling: Job? = null
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            fling?.cancel()
-            val tracker = VelocityTracker().apply { addPointerInputChange(down) }
-            var moved = Offset.Zero
-            var owned = false
-            while (true) {
-                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                tracker.addPointerInputChange(change)
-                if (!change.pressed) break
-                val delta = change.positionChange()
-                if (!owned) {
-                    moved += delta
-                    if (moved.getDistance() < viewConfiguration.touchSlop) continue
-                    if (abs(moved.x) <= abs(moved.y)) return@awaitEachGesture
-                    owned = true
-                }
-                pan.state.dispatchRawDelta(delta.x)
-                change.consume()
-            }
-            if (owned) {
-                val velocity = tracker.calculateVelocity().x
-                fling = scope.launch { pan.state.scroll { with(Glide) { performFling(velocity) } } }
-            }
-        }
-    }
-}
 
 /** 一行代码，不换行；行号固定在左侧。 */
 @Composable

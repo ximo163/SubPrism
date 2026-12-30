@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val searchHeight = 50.dp
+private val segmentsHeight = 52.dp
 
 /** 底部标签栏占用的高度，页面据此留白。 */
 val LocalBottomBar = compositionLocalOf { 0.dp }
@@ -53,6 +55,7 @@ class AddButton(val description: String, val onClick: () -> Unit)
 /**
  * 页面骨架。[large] 表示首页：iOS 用大标题，随内容滚走后小标题淡入；Telegram 在顶栏里放分区标签。
  * [search] 固定在导航栏下方，[bottom] 固定在页面底部。
+ * 内容分成几页时传 [pages] 和固定在顶部的 [segments]，每页各有一个列表，[content] 的参数是页码。
  */
 @Composable
 fun Screen(
@@ -63,41 +66,50 @@ fun Screen(
     add: AddButton? = null,
     search: (@Composable () -> Unit)? = null,
     bottom: (@Composable () -> Unit)? = null,
-    listModifier: Modifier = Modifier,
-    content: LazyListScope.() -> Unit,
+    pages: Pages? = null,
+    segments: (@Composable () -> Unit)? = null,
+    content: LazyListScope.(page: Int) -> Unit,
 ) {
-    val list = rememberLazyListState()
+    val lists = List(pages?.pager?.pageCount ?: 1) { rememberLazyListState() }
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val below = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
     val sharedBar = large && LocalHomeTabs.current
     val top = status + (if (telegram) 56.dp else 48.dp) +
-        (if (search != null) searchHeight else 0.dp) + (if (sharedBar) homeTabsHeight else 0.dp)
+        (if (search != null) searchHeight else 0.dp) + (if (segments != null) segmentsHeight else 0.dp) + (if (sharedBar) homeTabsHeight else 0.dp)
 
     Column(Modifier.fillMaxSize().background(palette.background)) {
         Box(Modifier.weight(1f)) {
             val largeTitle = large && !telegram
             val fabSpace = if (telegram && add != null) 72.dp else 0.dp
-            LazyColumn(
-                Modifier.fillMaxSize().then(listModifier).rubberBand(Orientation.Vertical),
-                state = list,
-                flingBehavior = Glide,
-                contentPadding = PaddingValues(
-                    top = top,
-                    bottom = 32.dp + fabSpace + if (bottom == null) maxOf(below, LocalBottomBar.current) else 0.dp,
-                ),
-            ) {
-                if (largeTitle) item { Label(title, Modifier.padding(horizontal = 20.dp), style = Type.largeTitle) }
-                content()
+            val list: @Composable (Int) -> Unit = { page ->
+                LazyColumn(
+                    Modifier.fillMaxSize().rubberBand(Orientation.Vertical),
+                    state = lists[page],
+                    flingBehavior = Glide,
+                    contentPadding = PaddingValues(
+                        top = top,
+                        bottom = 32.dp + fabSpace + if (bottom == null) maxOf(below, LocalBottomBar.current) else 0.dp,
+                    ),
+                ) {
+                    if (largeTitle) item { Label(title, Modifier.padding(horizontal = 20.dp), style = Type.largeTitle) }
+                    content(page)
+                }
             }
+            if (pages == null) list(0)
+            else HorizontalPager(
+                pages.pager, Modifier.fillMaxSize().rubberBand(Orientation.Horizontal).then(pages.gestures),
+                beyondViewportPageCount = 1, userScrollEnabled = false,
+            ) { list(it) }
             if (telegram) {
+                if (segments != null) Box(Modifier.padding(top = top - segmentsHeight).background(palette.background)) { Segments(segments) }
                 if (!sharedBar) TelegramBar(title, onBack, action, search)
                 if (add != null) Fab(add, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp + below))
             } else {
                 val threshold = if (large) 90 else 4
                 val scrolled by remember {
-                    derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > threshold }
+                    derivedStateOf { lists[pages?.pager?.currentPage ?: 0].run { firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > threshold } }
                 }
-                IosBar(title, large, scrolled, status, onBack, action, add, search)
+                IosBar(title, large, scrolled, status, onBack, action, add, search, segments)
             }
         }
         if (bottom != null) {
@@ -111,9 +123,14 @@ fun Screen(
 }
 
 @Composable
+private fun Segments(content: @Composable () -> Unit) =
+    Box(Modifier.fillMaxWidth().height(segmentsHeight).padding(horizontal = 16.dp), Alignment.Center) { content() }
+
+@Composable
 private fun IosBar(
     title: String, large: Boolean, scrolled: Boolean, status: Dp,
     onBack: (() -> Unit)?, action: (@Composable () -> Unit)?, add: AddButton?, search: (@Composable () -> Unit)?,
+    segments: (@Composable () -> Unit)?,
 ) {
     val barAlpha by animateFloatAsState(if (scrolled) 1f else 0f, label = "bar")
     Box {
@@ -143,6 +160,7 @@ private fun IosBar(
             if (search != null) {
                 Box(Modifier.fillMaxWidth().height(searchHeight).padding(horizontal = 16.dp), Alignment.Center) { search() }
             }
+            if (segments != null) Segments(segments)
             Box(Modifier.fillMaxWidth().height(0.5.dp).alpha(barAlpha).background(palette.separator))
         }
     }

@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,25 +106,25 @@ fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = M
     }
 }
 
-/** 分段选择，滑块带弹性地滑到选中项。 */
+/** 分段选择，滑块跟着 [pages] 的位置走：手指拖到哪就跟到哪，点击则带弹性地滑过去。 */
 @Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val position by animateFloatAsState(selected.toFloat(), Motion.smooth(), label = "segment")
+fun Segmented(options: List<String>, pages: Pages, modifier: Modifier = Modifier) {
+    val selected = pages.pager.currentPage
     val shape = RoundedCornerShape(if (telegram) 6.dp else 9.dp)
     val thumb = if (telegram) palette.accent else if (palette.text == Color.White) palette.tertiary else Color.White
     val tick = rememberTick()
     BoxWithConstraints(modifier.fillMaxWidth().clip(shape).background(palette.fill).padding(2.dp).height(32.dp)) {
         val width = maxWidth / options.size
         Box(
-            Modifier.offset { IntOffset((width * position).roundToPx(), 0) }.size(width, 32.dp)
+            Modifier.offset { IntOffset((width * pages.position).roundToPx(), 0) }.size(width, 32.dp)
                 .background(thumb, RoundedCornerShape(if (telegram) 5.dp else 7.dp)),
         )
         Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { i, text ->
                 val source = remember { MutableInteractionSource() }
                 Box(
-                    Modifier.weight(1f).fillMaxSize()
-                        .clickable(source, null, role = Role.Tab) { if (i != selected) tick(); onSelect(i) }.pressScale(source, 0.94f),
+                    Modifier.weight(1f).fillMaxSize().semantics { this.selected = i == selected }
+                        .clickable(source, null, role = Role.Tab) { if (i != selected) tick(); pages.select(i) }.pressScale(source, 0.94f),
                     Alignment.Center,
                 ) { Label(text, style = Type.sub.copy(fontWeight = FontWeight.Medium), color = if (telegram && i == selected) Color.White else palette.text) }
             }
