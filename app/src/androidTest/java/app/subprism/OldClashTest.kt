@@ -55,10 +55,15 @@ class OldClashTest {
             if (found.isNullOrEmpty()) { shot("29-stuck"); throw AssertionError("Clash 界面上没有 $by") }
             return found.last()
         }
+        /** Clash 切换页面时控件会失效，重新找一次再点。 */
+        fun click(by: BySelector) {
+            repeat(4) { if (runCatching { find(by).click() }.isSuccess) return else Thread.sleep(500) }
+            find(by).click()
+        }
         fun save(name: String) {
             shot(name)
             val before = System.currentTimeMillis()
-            find(By.desc("Save")).click()
+            click(By.desc("Save"))
             while (repository.subscription(id)!!.servedAt < before && System.currentTimeMillis() < before + 60_000) Thread.sleep(200)
             assertTrue("旧版 Clash 没有取走配置", repository.subscription(id)!!.servedAt >= before)
             assertTrue("旧版 Clash 没有接受这份配置", device.wait(Until.gone(By.text("Browse Files")), 60_000))
@@ -70,12 +75,13 @@ class OldClashTest {
         save("28-old-clash-import")
 
         // 手动粘贴链接：配置 → 加号 → 从 URL 导入 → 粘贴 → 保存
-        find(By.text("Profile")).click()
-        find(By.desc("New")).click()
-        find(By.text("Import from URL")).click()
-        find(By.text("URL")).click()
+        click(By.text("Profile"))
+        click(By.desc("New"))
+        click(By.text("Import from URL"))
+        click(By.text("URL"))
+        Thread.sleep(1000)
         find(By.clazz("android.widget.EditText")).text = LinkServer.url(repository.state.value.port, repository.subscription(id)!!)
-        find(By.text("OK")).click()
+        click(By.text("OK"))
         device.wait(Until.gone(By.text("OK")), 10_000)
         save("29-old-clash-url")
         find(By.desc("New"))
