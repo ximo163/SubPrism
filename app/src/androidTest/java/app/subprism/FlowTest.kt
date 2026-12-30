@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -242,8 +243,44 @@ class FlowTest {
         device.executeShellCommand("cmd uimode night no")
         Thread.sleep(2000)
         ownNodes()
+        requestLog()
         batchPolicy()
         telegramStyle()
+    }
+
+    /** 机场返回错误时，能从订阅详情直接看到它说了什么；成功的记录不含节点密码。 */
+    private fun requestLog() {
+        fun scrollTo(text: String) =
+            rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToNode(hasText(text, substring = true))
+        tap("Test Airport")
+        airport.online = false
+        tap("立即更新")
+        await("更新失败")
+        tap("好")
+        tap("查看请求日志")
+        await("请求详情")
+        shot("70-log-detail")
+        scrollTo("请求头")
+        await("ClashForAndroid/2.5.12")
+        scrollTo("订阅仅在 20:00 到 24:00 开放")
+        shot("71-log-body")
+        tap("复制")
+        await("隐藏密钥后复制")
+        shot("72-log-copy")
+        tap("隐藏密钥后复制")
+        tap("返回")
+        airport.online = true
+        tap("立即更新")
+        rule.waitUntil(20_000) { context.repository.state.value.subscriptions.first().error == null }
+        tap("返回")
+        tap("设置")
+        tap("请求日志")
+        await("HTTP 403", substring = true)
+        shot("73-logs")
+        val logs = context.repository.logs.state.value
+        assertEquals(null, logs.first().error)
+        assertTrue("成功的不保存内容", logs.filter { it.error == null }.all { log -> log.exchanges.all { it.body.isEmpty() } })
+        tap("返回")
     }
 
     /** 换方案后分组没了：提醒，按原去向整段选中，一次改掉；拦截的不列出，也不会变成走代理。 */
@@ -644,8 +681,8 @@ private class FakeAirport {
                     val head = if (allowed) "HTTP/1.1 200 OK\r\n" +
                         "Subscription-Userinfo: upload=5368709120; download=48318382080; total=214748364800; expire=$expire\r\n" +
                         "Content-Disposition: attachment; filename*=UTF-8''Test%20Airport\r\n"
-                    else "HTTP/1.1 403 Forbidden\r\n"
-                    val content = if (allowed) body else ByteArray(0)
+                    else "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                    val content = if (allowed) body else "订阅仅在 20:00 到 24:00 开放".toByteArray()
                     socket.getOutputStream().apply {
                         write("${head}Content-Length: ${content.size}\r\nConnection: close\r\n\r\n".toByteArray())
                         write(content)

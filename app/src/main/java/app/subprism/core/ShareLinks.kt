@@ -512,7 +512,7 @@ object ShareLinks {
     }
 
     /** percent-decode，但保留 '+' 原样（URLDecoder 会把 '+' 变成空格，不能用） */
-    private fun pctDecode(s: String): String {
+    internal fun pctDecode(s: String): String {
         if ('%' !in s) return s
         val out = StringBuilder()
         val buf = ByteArrayOutputStream()

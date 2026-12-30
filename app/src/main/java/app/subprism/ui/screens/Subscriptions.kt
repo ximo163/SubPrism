@@ -134,9 +134,11 @@ fun SubscriptionDetail(id: String) {
     val scope = rememberCoroutineScope()
     val state by repository.state.observe()
     val server by LocalLinkServer.current.state.observe()
+    val logs by repository.logs.state.observe()
     // 删除后的退场动画期间，仍显示进入页面时的内容
     val initial = remember { repository.subscription(id) }
     val sub = state.subscriptions.firstOrNull { it.id == id } ?: initial ?: return
+    val latestLog = logs.firstOrNull { it.subscriptionId == id }
     var busy by remember { mutableStateOf(false) }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/yaml")) { uri ->
@@ -254,6 +256,9 @@ fun SubscriptionDetail(id: String) {
             if (sub.own) null else {
                 { Cell("立即更新", value = if (busy) "请稍候…" else null, leading = { Badge(Icons.Refresh, palette.accent) }) { refresh() } }
             },
+            if (sub.error != null && latestLog != null) {
+                { Cell("查看请求日志", leading = { Badge(Icons.Doc, palette.orange) }, chevron = true) { nav.push { LogDetail(latestLog.id) } } }
+            } else null,
             {
                 Cell("预览最终规则", leading = { Badge(Icons.Search, palette.orange) }, chevron = true) { nav.push { RulesPreview(id) } }
             },

@@ -11,6 +11,7 @@ import app.subprism.ui.observe
 import app.subprism.ui.kit.Badge
 import app.subprism.ui.kit.Cell
 import app.subprism.ui.kit.Icons
+import app.subprism.ui.kit.LocalNavigator
 import app.subprism.ui.kit.LocalOverlay
 import app.subprism.ui.kit.Option
 import app.subprism.ui.kit.Screen
@@ -34,7 +35,9 @@ private fun hours(n: Int) = if (n == 0) "关闭" else "每 $n 小时"
 fun SettingsHome() {
     val repository = LocalRepository.current
     val overlay = LocalOverlay.current
+    val nav = LocalNavigator.current
     val state by repository.state.observe()
+    val logs by repository.logs.state.observe()
     Screen("设置", large = true) {
         rows(
             {
@@ -62,6 +65,14 @@ fun SettingsHome() {
                 }
             },
             footer = "导入 Clash 时使用。已经导入的配置，请在 Clash 的配置属性里修改。", inset = 58.dp,
+        )
+        rows(
+            {
+                Cell("请求日志", leading = { Badge(Icons.Doc, palette.gray) }, value = if (logs.isEmpty()) "无" else "${logs.size}", chevron = true) {
+                    nav.push { Logs() }
+                }
+            },
+            header = "排查问题", footer = "记录每次拉取订阅的请求和响应，失败时可以看机场返回了什么。", inset = 58.dp,
         )
         rows(
             { Cell("版本", leading = { Badge(Icons.Info, palette.gray) }, value = BuildConfig.VERSION_NAME) },

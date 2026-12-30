@@ -31,6 +31,9 @@ class Repository(private val context: Context) {
         json.decodeFromString(context.assets.open("catalog.json").use { it.readBytes().decodeToString() })
     }
 
+    /** 每次联网拉取的详细记录，在“设置 → 请求日志”里查看。 */
+    val logs by lazy { RequestLogs(File(context.filesDir, "requests.json")) }
+
     private val mutable = MutableStateFlow(load())
     val state: StateFlow<AppState> = mutable.asStateFlow()
 
@@ -99,6 +102,7 @@ class Repository(private val context: Context) {
     fun delete(id: String) {
         update { s -> s.copy(subscriptions = s.subscriptions.filter { it.id != id }) }
         cache(id).delete()
+        logs.forget(id)
     }
 
     /** 先写临时文件再改名，中途失败不会损坏原来的内容。 */
@@ -112,9 +116,13 @@ class Repository(private val context: Context) {
     fun refresh(id: String): Source {
         val sub = subscription(id) ?: throw IllegalArgumentException("订阅已删除")
         if (sub.own) return checkNotNull(cached(id)) { "找不到这份订阅的节点" }
+        val exchanges = mutableListOf<Exchange>()
+        var received = ""
         try {
-            val response = Fetcher.fetch(sub.url, sub.userAgent, sub.ignoreCertificate)
+            val response = Fetcher.fetch(sub.url, sub.userAgent, sub.ignoreCertificate, exchanges)
+            received = response.body
             val source = Source.parse(response.body)
+            received = "" // 里面是节点密码，认出来以后就不能再进日志
             store(id, response.body)
             updateSubscription(id) {
                 it.copy(
@@ -123,12 +131,22 @@ class Repository(private val context: Context) {
                     fetchedAt = System.currentTimeMillis(), error = null,
                 )
             }
+            logRequest(id, exchanges.map { it.copy(body = "") }, null)
             return source
         } catch (e: Exception) {
             val message = describe(e)
             updateSubscription(id) { it.copy(name = it.name.ifBlank { hostOf(it.url) }, error = message) }
+            // 收到了内容却认不出节点时，内容开头是判断原因的关键
+            logRequest(id, exchanges.map { if (it.status == 200) it.copy(body = received.take(BODY_LIMIT)) else it }, e)
             throw IllegalStateException(message, e)
         }
+    }
+
+    private fun logRequest(id: String, exchanges: List<Exchange>, error: Exception?) {
+        val name = subscription(id)?.name ?: return // 拉取途中被删除了
+        // 连同起因逐层记下，例如证书错误的真正原因在里层
+        val exception = error?.let { e -> generateSequence<Throwable>(e) { it.cause }.joinToString("\n") { "${it.javaClass.name}: ${it.message}" } }
+        logs.add(RequestLog(newId(), System.currentTimeMillis(), id, name, exchanges, error?.let(::describe), exception))
     }
 
     fun cached(id: String): Source? = cache(id).takeIf { it.exists() }?.let { Source.parse(it.readText()) }
