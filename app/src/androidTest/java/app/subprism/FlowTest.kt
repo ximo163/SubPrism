@@ -38,6 +38,8 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -551,6 +553,21 @@ class FlowTest {
         rule.activity.startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(clash))
         saveInClash(before)
         shot("27-link-imported")
+        trafficShownInClash(clash)
+    }
+
+    /** 用链接导入的配置，Clash 的列表里要显示流量和到期时间（2.11.31 起支持 http 链接）。 */
+    private fun trafficShownInClash(clash: String) {
+        fun open(pkg: String) = context.startActivity(context.packageManager.getLaunchIntentForPackage(pkg))
+        open(clash)
+        device.wait(Until.findObject(By.text("Profile")), 30_000).click()
+        val total = device.wait(Until.hasObject(By.textContains("200.00 GiB")), 30_000)
+        device.takeScreenshot(File(shots, "27a-clash-traffic.png"))
+        assertTrue("Clash 没有显示总流量", total)
+        val expire = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(context.repository.state.value.subscriptions.single().traffic!!.expireAt)
+        assertTrue("Clash 没有显示到期时间", device.hasObject(By.textContains(expire)))
+        open(context.packageName)
+        await("监听成功")
     }
 
     private fun saveInClash(before: Long) {

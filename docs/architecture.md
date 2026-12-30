@@ -27,6 +27,7 @@ Clash Meta for Android 的配置来源除了 http 还支持 `content://`
 
 `data/LinkServer` 在 `127.0.0.1` 上提供同样的内容，由前台服务 `LinkService` 保活：切到 Clash 后，普通后台进程几秒内就会被系统冻结。
 相比 `content://`，它能带响应头，Clash 里可以看到流量和到期时间；代价是更新时要开着 SubPrism。
+**Clash Meta 2.11.31 起才有效**：更早的版本只对 `https://` 开头的地址读取流量信息（上游 8a0e8182 改掉），本机链接是 http，会被跳过。
 
 **安全**：Provider 必须对外导出，因为 Clash 后台更新时没有临时授权。地址里有 256 位随机口令，不知道口令读不到内容。
 
