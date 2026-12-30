@@ -1,0 +1,251 @@
+package app.subprism
+
+import android.net.Uri
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import app.subprism.data.Clash
+import app.subprism.data.ConfigProvider
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * 从添加订阅到 Clash 取走配置的完整流程，每一步截图。
+ * 设备上装了 Clash Meta 时，会真的走一遍导入，由它的内核校验配置。
+ */
+@RunWith(AndroidJUnit4::class)
+class FlowTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val device = UiDevice.getInstance(instrumentation)
+    private val shots = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
+    private val airport = FakeAirport()
+
+    @After fun tearDown() {
+        device.executeShellCommand("cmd uimode night no")
+        airport.close()
+    }
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        Thread.sleep(500)
+        device.takeScreenshot(File(shots, "$name.png"))
+    }
+
+    private fun node(text: String): SemanticsNodeInteraction = rule.onAllNodesWithText(text).onLast()
+    private fun await(text: String, substring: Boolean = false) = rule.waitUntil(20_000) {
+        rule.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty()
+    }
+    private fun tap(text: String) { await(text); node(text).performClick(); rule.waitForIdle() }
+    private fun type(text: String, index: Int = 0) { rule.onAllNodes(hasSetTextAction())[index].performTextInput(text); rule.waitForIdle() }
+
+    @Test fun wholeFlow() {
+        await("还没有订阅")
+        shot("01-empty")
+
+        tap("添加订阅")
+        await("订阅链接")
+        type(airport.url)
+        shot("02-add")
+        tap("完成")
+        await("导入 Clash Meta")
+        await("Test Airport")
+        shot("03-detail")
+        tap("节点")
+        await("🇯🇵 日本 01")
+        shot("04-nodes")
+        tap("返回")
+        await("导入 Clash Meta")
+        tap("返回")
+        await("分流")
+
+        tap("分流")
+        shot("05-rules")
+        tap("应用")
+        await("添加")
+        tap("添加")
+        await("显示系统应用")
+        shot("06-apps")
+        type("com.android.settings")
+        await("com.android.settings", substring = true)
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+        tap("Settings")
+        shot("07-app-picked")
+        tap("为这 1 个应用选择去向")
+        await("直连")
+        shot("08-policy")
+        tap("直连")
+        await("直连 · com.android.settings")
+        shot("09-app-rules")
+        tap("返回")
+
+        tap("域名和 IP")
+        tap("添加")
+        await("匹配方式")
+        tap("匹配方式")
+        tap("域名关键词")
+        await("DOMAIN-KEYWORD 规则")
+        type("github")
+        shot("10-rule-edit")
+        tap("完成")
+        await("github")
+        tap("返回")
+
+        tap("方案")
+        await("机场原规则")
+        shot("11-schemes")
+        node("完整").performScrollTo()
+        tap("完整")
+        await("更换")
+        shot("12-confirm")
+        tap("更换")
+        await("我的规则")
+
+        tap("规则集")
+        await("添加")
+        shot("13-rulesets")
+        tap("添加")
+        await("规则库")
+        type("Epic")
+        tap("Epic")
+        tap("为这 1 个规则集选择去向")
+        tap("走代理")
+        await("规则集")
+        tap("返回")
+
+        tap("策略组")
+        tap("新建")
+        await("按名称筛选节点")
+        type("我的日本", 0)
+        type("日本|JP", 1)
+        await("匹配到 1 个", substring = true)
+        shot("14-group-edit")
+        tap("完成")
+        await("我新建的")
+        shot("15-groups")
+        tap("返回")
+        await("其余流量")
+        shot("16-rules-done")
+
+        tap("设置")
+        shot("17-settings")
+
+        verifyServedConfig()
+        importIntoClash()
+
+        device.executeShellCommand("cmd uimode night yes")
+        shot("22-dark-detail")
+        tap("返回")
+        shot("23-dark-home")
+        tap("分流")
+        shot("24-dark-rules")
+    }
+
+    /** 像 Clash 那样通过 content:// 读取，检查内容。 */
+    private fun verifyServedConfig() {
+        val sub = context.repository.state.value.subscriptions.single()
+        assertEquals("Test Airport", sub.name)
+        val yaml = read(ConfigProvider.uri(context, sub))
+        val rules = yaml.substringAfter("rules:\n").lines()
+        assertEquals("  - 'PROCESS-NAME,com.android.settings,DIRECT'", rules[0])
+        assertEquals("  - 'DOMAIN-KEYWORD,github,🚀 节点选择'", rules[1])
+        assertTrue("自选规则集应排在方案之前", rules[2].contains("epic", ignoreCase = true) || rules[2].contains("unreal", ignoreCase = true))
+        assertTrue(yaml.contains("我的日本"))
+        assertTrue(context.repository.state.value.subscriptions.single().servedAt > 0)
+
+        val wrong = runCatching { read(Uri.parse("content://${context.packageName}.config/wrong")) }
+        assertTrue("口令不对必须读不到", wrong.isFailure)
+
+        airport.online = false
+        assertTrue("机场不可用时用缓存", read(ConfigProvider.uri(context, sub)).contains("日本 01"))
+        assertTrue(context.repository.state.value.subscriptions.single().error != null)
+        airport.online = true
+    }
+
+    private fun read(uri: Uri): String = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+
+    private fun importIntoClash() {
+        val before = System.currentTimeMillis()
+        tap("订阅")
+        tap("Test Airport")
+        await("重新导入 Clash Meta")
+        if (Clash.installed(context) == null) return
+        tap("重新导入 Clash Meta")
+        val save = device.wait(Until.findObject(By.desc("Save")), 30_000)
+        assertTrue("没有打开 Clash 的导入页", save != null)
+        device.takeScreenshot(File(shots, "18-clash-import.png"))
+        save.click()
+        val done = device.wait(Until.gone(By.desc("Save")), 90_000)
+        device.takeScreenshot(File(shots, "19-clash-saved.png"))
+        assertTrue("Clash 没有接受这份配置", done)
+        assertTrue("Clash 没有来取配置", context.repository.state.value.subscriptions.single().servedAt >= before)
+
+        context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        await("打开 Clash Meta")
+        shot("20-linked")
+        context.repository.updateRules { it.copy(customRules = it.customRules.dropLast(1)) }
+        await("规则有改动，去 Clash 更新")
+        shot("21-outdated")
+    }
+}
+
+/** 本机假机场：像真机场一样校验 User-Agent，并返回流量信息。 */
+private class FakeAirport {
+    private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    @Volatile var online = true
+    val url = "http://127.0.0.1:${server.localPort}/sub?token=abc"
+
+    private val names = listOf("🇭🇰 香港 01", "🇭🇰 香港 02", "🇯🇵 日本 01", "🇸🇬 新加坡 01", "🇺🇸 美国 01")
+    private val body = buildString {
+        append("port: 7890\nproxies:\n")
+        names.forEachIndexed { i, n ->
+            append("  - {name: $n, type: ss, server: s$i.example.com, port: 443, cipher: aes-128-gcm, password: test}\n")
+        }
+        append("proxy-groups:\n  - {name: 机场, type: select, proxies: [${names.joinToString()}]}\n")
+        append("rules:\n  - MATCH,机场\n")
+    }.toByteArray()
+
+    init {
+        thread(isDaemon = true) {
+            while (!server.isClosed) runCatching {
+                server.accept().use { socket ->
+                    val request = generateSequence(socket.getInputStream().bufferedReader()::readLine).takeWhile { it.isNotEmpty() }.toList()
+                    val allowed = online && request.any { it.startsWith("User-Agent: ClashForAndroid/") }
+                    val expire = System.currentTimeMillis() / 1000 + 90 * 86400
+                    val head = if (allowed) "HTTP/1.1 200 OK\r\n" +
+                        "Subscription-Userinfo: upload=5368709120; download=48318382080; total=214748364800; expire=$expire\r\n" +
+                        "Content-Disposition: attachment; filename*=UTF-8''Test%20Airport\r\n"
+                    else "HTTP/1.1 403 Forbidden\r\n"
+                    val content = if (allowed) body else ByteArray(0)
+                    socket.getOutputStream().apply {
+                        write("${head}Content-Length: ${content.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                        write(content)
+                        flush()
+                    }
+                }
+            }
+        }
+    }
+
+    fun close() = server.close()
+}

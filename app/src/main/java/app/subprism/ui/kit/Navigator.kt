@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
@@ -88,11 +89,11 @@ fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         // 只组合最上面两层；更深的页面由 SaveableStateHolder 记住滚动位置和输入内容
         if (stack.size <= 1) {
-            Layer({ parallax(top) }) { holder.SaveableStateProvider(0, root) }
+            Layer(top != null, { parallax(top) }) { holder.SaveableStateProvider(0, root) }
         }
         stack.takeLast(2).forEach { entry ->
             key(entry.id) {
-                Layer({ if (entry === top) entry.offset.value else parallax(top) }) {
+                Layer(entry !== top, { if (entry === top) entry.offset.value else parallax(top) }) {
                     holder.SaveableStateProvider(entry.id, entry.content)
                 }
             }
@@ -103,7 +104,9 @@ fun NavHost(navigator: Navigator, root: @Composable () -> Unit) {
 /** 上层页面滑动时，下层页面以三成的速度跟着移动。 */
 private fun parallax(top: Navigator.Entry?) = if (top == null) 0f else (top.offset.value - 1f) * 0.3f
 
-/** 空的 pointerInput 用来挡住点击，避免穿透到下层页面。 */
+/** 空的 pointerInput 用来挡住点击，避免穿透到下层页面；被盖住的页面对读屏软件隐藏。 */
 @Composable
-private fun Layer(position: () -> Float, content: @Composable () -> Unit) =
-    Box(Modifier.fillMaxSize().graphicsLayer { translationX = position() * size.width }.pointerInput(Unit) {}) { content() }
+private fun Layer(covered: Boolean, position: () -> Float, content: @Composable () -> Unit) = Box(
+    Modifier.fillMaxSize().graphicsLayer { translationX = position() * size.width }.pointerInput(Unit) {}
+        .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier),
+) { content() }

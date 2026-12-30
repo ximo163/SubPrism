@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      MIHOMO: v1.19.36
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest assembleRelease --stacktrace
+      - name: 用 mihomo 内核校验每个方案生成的配置
+        run: |
+          curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/$MIHOMO/mihomo-linux-amd64-compatible-$MIHOMO.gz" | gunzip > mihomo
+          chmod +x mihomo
+          mkdir -p home
+          test "$(ls app/build/samples/*.yaml | wc -l)" -ge 30
+          for f in app/build/samples/*.yaml; do
+            ./mihomo -t -d home -f "$f" > log.txt 2>&1 || { echo "::error::$f"; tail -20 log.txt; exit 1; }
+            echo "ok $f"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: app/build/reports
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CLASH: 2.11.39
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: app/build/outputs/apk }
+      - run: curl -fsSL -o clash-meta.apk "https://github.com/MetaCubeX/ClashMetaForAndroid/releases/download/v$CLASH/cmfa-$CLASH-meta-x86_64-release.apk"
+      - name: 开启 KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/ci_emulator.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
