@@ -59,4 +59,6 @@ Clash Meta for Android 的配置来源除了 http 还支持 `content://`
 ## 存储
 
 `files/state.json` 保存全部状态（`data/AppState.kt`），`files/sources/<id>` 是订阅原文缓存。
+自建订阅（`Subscription.own`，地址为空）的节点也存在 `files/sources/<id>`，格式是只有 `proxies` 的 Clash 配置（`core/OwnNodes.kt`），
+所以生成、预览等后续流程不用区分来源；区别是它不是缓存，而是唯一的一份。
 订阅链接等同于密码，因此关闭了系统备份。

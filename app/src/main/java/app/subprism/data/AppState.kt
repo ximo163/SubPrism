@@ -10,17 +10,22 @@ data class Subscription(
     /** 配置地址里的随机口令，知道它才能读到这份配置。 */
     val token: String,
     val name: String,
+    /** 机场的订阅地址；自建订阅没有地址，为空。 */
     val url: String,
     val userAgent: String = Fetcher.DEFAULT_USER_AGENT,
     val ignoreCertificate: Boolean = false,
     val nodeCount: Int = 0,
     val traffic: Traffic? = null,
+    /** 节点最近一次更新的时间：机场是拉取成功，自建是编辑。 */
     val fetchedAt: Long = 0,
     /** 最近一次拉取失败的原因；成功后清空。 */
     val error: String? = null,
     /** Clash 最近一次来取配置的时间。 */
     val servedAt: Long = 0,
-)
+) {
+    /** 自建订阅：节点由用户填写，只存在本机，不联网更新。 */
+    val own: Boolean get() = url.isEmpty()
+}
 
 /** 界面风格。 */
 enum class Style { IOS, TELEGRAM }

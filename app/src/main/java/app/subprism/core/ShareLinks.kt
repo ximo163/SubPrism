@@ -326,7 +326,7 @@ object ShareLinks {
         m["password"] = password
         params["sni"]?.takeIf { it.isNotEmpty() }?.let { m["sni"] = it }
         alpnList(params["alpn"])?.let { m["alpn"] = it }
-        (params["congestion_controller"] ?: params["congestion-controller"])
+        (params["congestion_control"] ?: params["congestion_controller"] ?: params["congestion-controller"])
             ?.takeIf { it.isNotEmpty() }?.let { m["congestion-controller"] = it }
         (params["udp_relay_mode"] ?: params["udp-relay-mode"])
             ?.takeIf { it.isNotEmpty() }?.let { m["udp-relay-mode"] = it }

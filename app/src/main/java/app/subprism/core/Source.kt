@@ -25,7 +25,7 @@ class Source(val root: MappingNode, val proxies: List<MappingNode>, val provider
         }
 
         /** 重名节点会让 Clash 拒绝整份配置，从第二个起加序号。 */
-        private fun unique(proxies: List<MappingNode>): List<MappingNode> {
+        internal fun unique(proxies: List<MappingNode>): List<MappingNode> {
             val used = mutableSetOf<String>()
             return proxies.map { p ->
                 val name = p.text("name")!!

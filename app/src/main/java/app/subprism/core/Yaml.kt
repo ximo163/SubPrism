@@ -24,8 +24,9 @@ object Yaml {
         LoadSettings.builder().setCodePointLimit(64 * 1024 * 1024).setBufferSize(text.length + 16).build()
     private val dump = DumpSettings.builder().setWidth(1_000_000).build()
 
-    fun parseMapping(text: String): MappingNode? =
-        runCatching { Compose(settings(text)).composeString(text).orElse(null) as? MappingNode }.getOrNull()
+    fun parse(text: String): Node? = runCatching { Compose(settings(text)).composeString(text).orElse(null) }.getOrNull()
+
+    fun parseMapping(text: String): MappingNode? = parse(text) as? MappingNode
 
     fun write(node: Node): String = Present(dump).emitToString(Serialize(dump).serializeOne(node).iterator())
 

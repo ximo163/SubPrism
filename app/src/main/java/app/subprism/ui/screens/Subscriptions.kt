@@ -1,7 +1,5 @@
 package app.subprism.ui.screens
 
-import android.content.ClipboardManager
-import android.content.Context
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,12 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import app.subprism.core.Expiry
+import app.subprism.core.OwnNodes
 import app.subprism.core.text
 import app.subprism.data.Clash
 import app.subprism.data.Fetcher
@@ -70,6 +67,7 @@ import app.subprism.ui.kit.rows
 import app.subprism.ui.kit.telegram
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.snakeyaml.engine.v2.nodes.MappingNode
 
 private suspend fun Repository.refreshAsync(id: String): Result<Unit> =
     onIo { runCatching { refresh(id); Unit } }
@@ -110,7 +108,8 @@ fun SubscriptionsHome() {
     }
 }
 
-private fun summary(sub: Subscription) = "${sub.nodeCount} 个节点 · ${timeAgo(sub.fetchedAt)}更新"
+private fun summary(sub: Subscription) =
+    if (sub.own) "自建 · ${sub.nodeCount} 个节点" else "${sub.nodeCount} 个节点 · ${timeAgo(sub.fetchedAt)}更新"
 
 @Composable
 private fun Empty(add: () -> Unit) = Column(
@@ -121,7 +120,7 @@ private fun Empty(add: () -> Unit) = Column(
         Icon(Icons.Layers, palette.accent, size = 44.dp)
     }
     Label("还没有订阅", style = Type.title)
-    Label("填入机场的订阅链接，配好分流规则，再把生成的链接交给 Clash。以后更新订阅，规则也不会丢。", style = Type.sub, color = palette.secondary, align = TextAlign.Center)
+    Label("填入机场的订阅链接，或粘贴自己搭建的节点，配好分流规则，再把生成的链接交给 Clash。以后更新订阅，规则也不会丢。", style = Type.sub, color = palette.secondary, align = TextAlign.Center)
     FilledButton("添加订阅", Modifier.padding(top = 8.dp), onClick = add)
 }
 
@@ -190,16 +189,20 @@ fun SubscriptionDetail(id: String) {
     }
 
     val linked = sub.servedAt > 0
-    val outdated = linked && state.rulesChangedAt > sub.servedAt
+    val nodesChanged = linked && sub.own && sub.fetchedAt > sub.servedAt
+    val outdated = nodesChanged || linked && state.rulesChangedAt > sub.servedAt
 
-    Screen(if (telegram) "" else sub.name, onBack = { nav.pop() }, action = { TextAction("编辑") { nav.push { SubscriptionEdit(id) } } }) {
+    Screen(if (telegram) "" else sub.name, onBack = { nav.pop() }, action = { TextAction("编辑") { nav.push { if (sub.own) OwnEdit(id) else SubscriptionEdit(id) } } }) {
         item {
-            ProfileHeader(sub.name, sub.id, sub.error ?: "${timeAgo(sub.fetchedAt)}更新", error = sub.error != null)
+            ProfileHeader(sub.name, sub.id, sub.error ?: if (sub.own) summary(sub) else "${timeAgo(sub.fetchedAt)}更新", error = sub.error != null)
         }
         item {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!linked) FilledButton("导入 Clash Meta", enabled = sub.fetchedAt > 0) { import() }
-                else FilledButton(if (outdated) "规则有改动，去 Clash 更新" else "打开 Clash Meta", color = if (outdated) palette.orange else palette.accent) {
+                else FilledButton(
+                    if (nodesChanged) "节点有改动，去 Clash 更新" else if (outdated) "规则有改动，去 Clash 更新" else "打开 Clash Meta",
+                    color = if (outdated) palette.orange else palette.accent,
+                ) {
                     openClash()
                 }
                 Label(
@@ -231,8 +234,8 @@ fun SubscriptionDetail(id: String) {
                     trailing = { Icon(Icons.Copy, palette.accent) },
                 ) { copyLink(context, repository, overlay, sub, server) }
             },
-            {
-                Cell("立即更新", value = if (busy) "请稍候…" else null, leading = { Badge(Icons.Refresh, palette.accent) }) { refresh() }
+            if (sub.own) null else {
+                { Cell("立即更新", value = if (busy) "请稍候…" else null, leading = { Badge(Icons.Refresh, palette.accent) }) { refresh() } }
             },
             {
                 Cell("预览最终规则", leading = { Badge(Icons.Search, palette.orange) }, chevron = true) { nav.push { RulesPreview(id) } }
@@ -254,7 +257,8 @@ fun SubscriptionDetail(id: String) {
         )
         rows({
             Cell("删除订阅", titleColor = palette.red) {
-                overlay.confirm("删除“${sub.name}”？", "Clash 里已导入的配置会保留，但无法再更新。", "删除", destructive = true) {
+                val lost = if (sub.own) "节点信息只存在这台手机上，删除后要重新粘贴链接才能找回。" else ""
+                overlay.confirm("删除“${sub.name}”？", lost + "Clash 里已导入的配置会保留，但无法再更新。", "删除", destructive = true) {
                     repository.delete(id)
                     nav.pop()
                 }
@@ -268,17 +272,22 @@ private fun Nodes(id: String) {
     val repository = LocalRepository.current
     val nav = LocalNavigator.current
     var query by rememberSaveable { mutableStateOf("") }
-    val nodes by produceState<List<Pair<String, String>>?>(null) {
-        val loaded = onIo {
-            runCatching { repository.cached(id) }.getOrNull()?.proxies?.map { it.text("name")!! to it.text("type").orEmpty() }.orEmpty()
-        }
+    val state by repository.state.observe()
+    val sub = state.subscriptions.firstOrNull { it.id == id }
+    val own = sub?.own == true
+    val nodes by produceState<List<MappingNode>?>(null, sub?.fetchedAt) {
+        val loaded = onIo { runCatching { repository.cached(id) }.getOrNull()?.proxies.orEmpty() }
         nav.awaitSettled()
         value = loaded
     }
-    Screen("节点", onBack = { nav.pop() }, search = { SearchField(query, { query = it }, "搜索节点") }) {
-        val shown = nodes.orEmpty().filter { it.first.contains(query.trim(), ignoreCase = true) }
-        if (shown.isNotEmpty()) group(shown, key = { it.first }) { (name, type) -> Cell(name, value = type) }
-        else if (nodes != null) item { EmptyText("没有节点") }
+    Screen(
+        "节点", onBack = { nav.pop() }, search = { SearchField(query, { query = it }, "搜索节点") },
+        action = if (own) { { TextAction("添加") { nav.push { NodeAdd(id) } } } } else null,
+    ) {
+        val shown = nodes.orEmpty().filter { it.text("name")!!.contains(query.trim(), ignoreCase = true) }
+        if (shown.isNotEmpty()) group(shown, key = { it.text("name")!! }) { node ->
+            if (own) NodeCell(node) { nav.push { NodeEdit(id, node) } } else Cell(node.text("name")!!, value = node.text("type"))
+        } else if (nodes != null) item { EmptyText("没有节点") }
     }
 }
 
@@ -300,13 +309,22 @@ fun SubscriptionEdit(id: String?) {
     var agent by rememberSaveable { mutableStateOf(old?.userAgent ?: Fetcher.DEFAULT_USER_AGENT) }
     var ignore by rememberSaveable { mutableStateOf(old?.ignoreCertificate ?: false) }
     var busy by remember { mutableStateOf(false) }
-    val valid = url.trim().let { u ->
+    // 新建时也可以直接粘贴节点，成为一份自建订阅；刚开始输入时还看不出是什么，先不下结论
+    val found = remember(url) { if (id != null || url.length < 8 || OwnNodes.isUrl(url)) null else OwnNodes.read(url) }
+    val own = !found?.proxies.isNullOrEmpty()
+    val valid = own || url.trim().let { u ->
         (u.startsWith("http://") || u.startsWith("https://")) && !Uri.parse(u).host.isNullOrEmpty()
     }
 
     fun submit() {
         busy = true
         scope.launch {
+            if (own) {
+                val result = onIo { runCatching { repository.saveOwn(name.trim(), found!!.proxies) } }
+                busy = false
+                result.fold({ saved -> nav.replace { SubscriptionDetail(saved) } }, { overlay.alert("保存失败", it.message.orEmpty()) })
+                return@launch
+            }
             val saved = repository.save(id, name.trim(), url.trim(), agent.trim().ifEmpty { Fetcher.DEFAULT_USER_AGENT }, ignore)
             val result = repository.refreshAsync(saved)
             busy = false
@@ -319,28 +337,16 @@ fun SubscriptionEdit(id: String?) {
         if (id == null) "添加订阅" else "编辑订阅", onBack = { nav.pop() },
         action = { TextAction(if (busy) "拉取中…" else "完成", enabled = valid && !busy) { submit() } },
     ) {
+        if (id != null) sourceInput(context, url, null, "订阅链接", "https://…", null) { url = it }
+        else sourceInput(
+            context, url, found, "订阅链接或节点", "https://… 或 ss://…",
+            "自己搭建的节点直接粘贴分享链接，每行一条，不同协议可以混着，会成为一份独立的订阅。",
+        ) { url = it }
         rows(
-            {
-                Field(
-                    url, { url = it.filterNot(Char::isWhitespace) }, "https://…", Modifier.fillMaxWidth().padding(cellPadding, 12.dp),
-                    singleLine = false, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                )
-            },
-            if (url.isEmpty()) {
-                {
-                    Cell("粘贴", titleColor = palette.accent) {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                        url = text.filterNot(Char::isWhitespace)
-                    }
-                }
-            } else null,
-            header = "订阅链接",
-        )
-        rows(
-            { Field(name, { name = it }, "不填则用机场提供的名称", Modifier.fillMaxWidth().padding(cellPadding, 12.dp)) },
+            { Field(name, { name = it }, if (own) "不填则叫“自建节点”" else "不填则用机场提供的名称", Modifier.fillMaxWidth().padding(cellPadding, 12.dp)) },
             header = "名称",
         )
+        if (own) return@Screen // 下面是拉取机场订阅用的选项
         rows(
             { Field(agent, { agent = it }, Fetcher.DEFAULT_USER_AGENT, Modifier.fillMaxWidth().padding(cellPadding, 12.dp)) },
             {

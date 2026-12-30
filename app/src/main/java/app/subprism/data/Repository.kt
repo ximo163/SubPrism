@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.AtomicFile
 import app.subprism.core.Catalog
 import app.subprism.core.Generator
+import app.subprism.core.OwnNodes
 import app.subprism.core.RuleConfig
 import app.subprism.core.Scheme
 import app.subprism.core.Source
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
+import org.snakeyaml.engine.v2.nodes.MappingNode
 
 class Repository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -73,20 +75,47 @@ class Repository(private val context: Context) {
         return sub.id
     }
 
+    /** 新建自建订阅，返回 id。 */
+    fun saveOwn(name: String, proxies: List<MappingNode>): String {
+        val sub = Subscription(
+            newId(), newId() + newId(), name.ifBlank { Source.freeName("自建节点", state.value.subscriptions.map { it.name }.toSet()) }, url = "",
+            nodeCount = proxies.size, fetchedAt = System.currentTimeMillis(),
+        )
+        store(sub.id, OwnNodes.write(proxies))
+        update { it.copy(subscriptions = it.subscriptions + sub) }
+        return sub.id
+    }
+
+    /** 修改自建订阅的节点。[change] 抛出异常则什么都不改。 */
+    @Synchronized
+    fun editNodes(id: String, change: (List<MappingNode>) -> List<MappingNode>) {
+        val proxies = change(checkNotNull(cached(id)) { "找不到这份订阅的节点" }.proxies)
+        store(id, OwnNodes.write(proxies))
+        updateSubscription(id) { it.copy(nodeCount = proxies.size, fetchedAt = System.currentTimeMillis()) }
+    }
+
+    fun rename(id: String, name: String) = updateSubscription(id) { it.copy(name = name) }
+
     fun delete(id: String) {
         update { s -> s.copy(subscriptions = s.subscriptions.filter { it.id != id }) }
         cache(id).delete()
     }
 
-    /** 拉取订阅并缓存。失败时记录原因并抛出，已有缓存不受影响。 */
+    /** 先写临时文件再改名，中途失败不会损坏原来的内容。 */
+    private fun store(id: String, content: String) {
+        val temp = File.createTempFile("fetch", null, context.cacheDir)
+        temp.writeText(content)
+        check(temp.renameTo(cache(id))) { "写入缓存失败" }
+    }
+
+    /** 拉取订阅并缓存。失败时记录原因并抛出，已有缓存不受影响。自建订阅直接返回本机的节点。 */
     fun refresh(id: String): Source {
         val sub = subscription(id) ?: throw IllegalArgumentException("订阅已删除")
+        if (sub.own) return checkNotNull(cached(id)) { "找不到这份订阅的节点" }
         try {
             val response = Fetcher.fetch(sub.url, sub.userAgent, sub.ignoreCertificate)
             val source = Source.parse(response.body)
-            val temp = File.createTempFile("fetch", null, context.cacheDir)
-            temp.writeText(response.body)
-            check(temp.renameTo(cache(id))) { "写入缓存失败" }
+            store(id, response.body)
             updateSubscription(id) {
                 it.copy(
                     name = it.name.ifBlank { response.title?.takeIf(String::isNotBlank) ?: hostOf(it.url) },
