@@ -195,6 +195,9 @@ class FlowTest {
         panWhileFlinging()
         type("example.com")
         await("s4.example.com", substring = true)
+        rule.waitForIdle()
+        val line = rule.onAllNodesWithText("server: s0.example.com", substring = true).onLast().fetchSemanticsNode()
+        assertTrue("命中的文字应移到可见范围", line.positionInRoot.x < 200f && line.boundsInRoot.width > 300f)
         shot("16e-preview-file-search")
         tap("返回")
 

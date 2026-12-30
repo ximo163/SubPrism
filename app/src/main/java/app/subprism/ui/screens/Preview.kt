@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -40,6 +42,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -68,6 +71,7 @@ import app.subprism.ui.kit.palette
 import app.subprism.ui.onIo
 import kotlin.math.abs
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 拆开的规则，[index] 是它在最终配置里的位置，从 1 开始。 */
@@ -110,6 +114,16 @@ fun RulesPreview(id: String) {
     val shownRows = remember(rows, q) { rows.filter { Rules.matches(it.rule.text, q) || it.rule.from.contains(q, ignoreCase = true) } }
     val shownLines = remember(lines, q) { lines.withIndex().filter { it.value.contains(q, ignoreCase = true) } }
     val pan = remember { Pan() }
+    val measurer = rememberTextMeasurer()
+    // 搜索时横向移到第一处命中，否则命中的文字可能在屏幕外；清空搜索回到行首
+    LaunchedEffect(q, mode, result) {
+        val line = shownLines.firstOrNull()?.value
+        val at = if (q.isEmpty()) -1 else line?.indexOf(q, ignoreCase = true) ?: -1
+        if (at <= 0) return@LaunchedEffect pan.moveTo(0f)
+        snapshotFlow { pan.viewport }.first { it > 0 } // 刚切到本页时还没有布局，等宽度量好
+        val layout = measurer.measure(line!!, codeStyle, softWrap = false, maxLines = 1)
+        pan.reveal(layout.getHorizontalPosition(at, usePrimaryDirection = true), layout.size.width)
+    }
     // 行号栏按总行数的位数留宽度
     val gutter = 18.dp + 8.dp * lines.size.toString().length
 
@@ -160,7 +174,19 @@ private class Pan {
         offset = (before - delta).coerceIn(0f, (content - viewport).coerceAtLeast(0).toFloat())
         before - offset
     }
+
+    fun moveTo(x: Float) {
+        offset = x.coerceIn(0f, (content - viewport).coerceAtLeast(0).toFloat())
+    }
+
+    /** 让横坐标 [x] 处的文字落在可见范围偏左的位置；已经在行首就能看到的不移动。 */
+    fun reveal(x: Float, lineWidth: Int) {
+        content = maxOf(content, lineWidth)
+        moveTo(if (x < viewport * 0.6f) 0f else x - viewport * 0.25f)
+    }
 }
+
+private val codeStyle = Type.caption.copy(fontFamily = FontFamily.Monospace)
 
 /**
  * 左右拖动。不能用普通的 scrollable：列表还在惯性滑动时，手指一按下就会被纵向滚动独占，横向要等它停稳才有机会。
@@ -201,20 +227,19 @@ private fun Modifier.panHorizontally(pan: Pan): Modifier = composed {
 /** 一行代码，不换行；行号固定在左侧。 */
 @Composable
 private fun CodeLine(number: Int, line: String, query: String, pan: Pan, gutter: Dp, first: Boolean, last: Boolean) {
-    val style = Type.caption.copy(fontFamily = FontFamily.Monospace)
     val colors = palette
     val text = remember(line, query, colors) { highlighted(line, query, colors) }
     Row(
         Modifier.fillMaxWidth().background(palette.cell)
             .padding(top = if (first) 12.dp else 0.dp, bottom = if (last) 12.dp else 0.dp),
     ) {
-        Label("$number", Modifier.width(gutter).padding(end = 10.dp), style = style, color = palette.tertiary, maxLines = 1, align = TextAlign.End)
+        Label("$number", Modifier.width(gutter).padding(end = 10.dp), style = codeStyle, color = palette.tertiary, maxLines = 1, align = TextAlign.End)
         Box(Modifier.weight(1f).clipToBounds().onSizeChanged { pan.viewport = it.width }) {
             BasicText(
                 text,
                 Modifier.wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { translationX = -pan.offset }
                     .onSizeChanged { if (it.width > pan.content) pan.content = it.width }.padding(end = 16.dp),
-                style = style.copy(color = palette.text), softWrap = false, maxLines = 1,
+                style = codeStyle.copy(color = palette.text), softWrap = false, maxLines = 1,
             )
         }
     }
