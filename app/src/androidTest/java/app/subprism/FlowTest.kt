@@ -553,21 +553,23 @@ class FlowTest {
         rule.activity.startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(clash))
         saveInClash(before)
         shot("27-link-imported")
-        trafficShownInClash(clash)
+        trafficShownInClash(clash, 1)
+        await("监听成功")
     }
 
-    /** 用链接导入的配置，Clash 的列表里要显示流量和到期时间（2.11.31 起支持 http 链接）。 */
-    private fun trafficShownInClash(clash: String) {
+    /** 用链接导入的 [count] 份配置，Clash 的列表里要显示流量和到期时间（2.11.31 起支持 http 链接）。 */
+    private fun trafficShownInClash(clash: String, count: Int) {
         fun open(pkg: String) = context.startActivity(context.packageManager.getLaunchIntentForPackage(pkg))
         open(clash)
-        device.wait(Until.findObject(By.text("Profile")), 30_000).click()
-        val total = device.wait(Until.hasObject(By.textContains("200.00 GiB")), 30_000)
-        device.takeScreenshot(File(shots, "27a-clash-traffic.png"))
-        assertTrue("Clash 没有显示总流量", total)
+        device.wait(Until.findObject(By.text("Profile")), 8_000)?.click() // 上次停在列表页的，打开就是列表
+        fun shown() = device.findObjects(By.textContains("200.00 GiB")).size
+        val deadline = System.currentTimeMillis() + 30_000
+        while (shown() < count && System.currentTimeMillis() < deadline) Thread.sleep(300)
+        device.takeScreenshot(File(shots, "27a-clash-traffic-$count.png"))
+        assertEquals("Clash 显示了流量的配置数", count, shown())
         val expire = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(context.repository.state.value.subscriptions.single().traffic!!.expireAt)
         assertTrue("Clash 没有显示到期时间", device.hasObject(By.textContains(expire)))
         open(context.packageName)
-        await("监听成功")
     }
 
     private fun saveInClash(before: Long) {
@@ -593,6 +595,9 @@ class FlowTest {
         await("重新导入 Clash Meta")
         if (Clash.installed(context) == null) return
         tap("重新导入 Clash Meta")
+        await("显示流量和到期时间")
+        shot("20a-import-choice")
+        tap("不显示，更新时不用开 SubPrism")
         saveInClash(before)
 
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName))
@@ -601,6 +606,12 @@ class FlowTest {
         rule.waitForIdle()
         assertTrue("导入成功后不该再提示没有打开", rule.onAllNodesWithText("Clash 没有打开导入页").fetchSemanticsNodes().isEmpty())
         shot("20-linked")
+        val again = System.currentTimeMillis()
+        tap("重新导入 Clash Meta")
+        tap("显示流量和到期时间")
+        saveInClash(again)
+        trafficShownInClash(Clash.installed(context)!!, 2)
+        await("打开 Clash Meta")
         context.repository.updateRules { it.copy(customRules = it.customRules.dropLast(1)) }
         await("规则有改动，去 Clash 更新")
         shot("21-outdated")

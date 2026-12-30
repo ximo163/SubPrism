@@ -92,12 +92,16 @@ private fun StatusDot(color: Color, live: Boolean) {
     }
 }
 
+/** 要用到本机链接时，服务没开就打开。 */
+fun startListening(context: Context, repository: Repository) {
+    if (repository.state.value.listen) return
+    repository.update { it.copy(listen = true) }
+    LinkService.sync(context, repository.state.value)
+}
+
 /** 复制订阅的本机链接；服务没开时顺便打开。 */
 fun copyLink(context: Context, repository: Repository, overlay: Overlay, sub: Subscription, server: LinkServer.State, silent: Boolean = false) {
-    if (!repository.state.value.listen) {
-        repository.update { it.copy(listen = true) }
-        LinkService.sync(context, repository.state.value)
-    }
+    startListening(context, repository)
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("SubPrism", LinkServer.url(repository.state.value.port, sub)))
     if (silent) return

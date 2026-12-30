@@ -33,6 +33,7 @@ import app.subprism.core.Expiry
 import app.subprism.core.OwnNodes
 import app.subprism.core.text
 import app.subprism.data.Clash
+import app.subprism.data.ConfigProvider
 import app.subprism.data.Fetcher
 import app.subprism.data.LinkServer
 import app.subprism.data.Repository
@@ -167,12 +168,12 @@ fun SubscriptionDetail(id: String) {
         if (!Clash.open(context)) overlay.alert("没有找到 Clash Meta", "它可能没有安装，或装在别的空间里。复制链接后手动粘贴也可以用。")
     }
 
-    fun import() {
+    fun import(url: String) {
         val lifecycle = (context as ComponentActivity).lifecycle
         var covered = false
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) covered = true }
         lifecycle.addObserver(observer)
-        if (!Clash.import(context, sub, state.updateHours)) {
+        if (!Clash.import(context, sub, url, state.updateHours)) {
             lifecycle.removeObserver(observer)
             return openClash()
         }
@@ -188,6 +189,22 @@ fun SubscriptionDetail(id: String) {
         }
     }
 
+    fun chooseImport() {
+        val content = ConfigProvider.uri(context, sub).toString()
+        if (sub.traffic == null || !Clash.showsTraffic(context)) return import(content)
+        overlay.sheet(
+            "在 Clash 里显示流量和到期时间吗？\n要显示的话，以后在 Clash 里更新时需要开着 SubPrism。",
+            listOf(
+                Option("显示流量和到期时间") {
+                    if (server is LinkServer.State.Failed) return@Option overlay.alert("端口被占用", "请先到首页换一个端口，再重新导入。")
+                    startListening(context, repository)
+                    import(LinkServer.url(state.port, sub))
+                },
+                Option("不显示，更新时不用开 SubPrism") { import(content) },
+            ),
+        )
+    }
+
     val linked = sub.servedAt > 0
     val nodesChanged = linked && sub.own && sub.fetchedAt > sub.servedAt
     val outdated = nodesChanged || linked && state.rulesChangedAt > sub.servedAt
@@ -198,7 +215,7 @@ fun SubscriptionDetail(id: String) {
         }
         item {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!linked) FilledButton("导入 Clash Meta", enabled = sub.fetchedAt > 0) { import() }
+                if (!linked) FilledButton("导入 Clash Meta", enabled = sub.fetchedAt > 0) { chooseImport() }
                 else FilledButton(
                     if (nodesChanged) "节点有改动，去 Clash 更新" else if (outdated) "规则有改动，去 Clash 更新" else "打开 Clash Meta",
                     color = if (outdated) palette.orange else palette.accent,
@@ -251,7 +268,7 @@ fun SubscriptionDetail(id: String) {
                 }
             },
             if (linked) {
-                { Cell("重新导入 Clash Meta", leading = { Badge(Icons.Send, palette.orange) }) { import() } }
+                { Cell("重新导入 Clash Meta", leading = { Badge(Icons.Send, palette.orange) }) { chooseImport() } }
             } else null,
             inset = 58.dp,
         )
