@@ -81,7 +81,11 @@ fun AppPicker() {
     }
     // 授权弹窗关闭、从系统设置返回时都要重读：授权之前系统只会返回空列表
     var reload by remember { mutableIntStateOf(0) }
-    val apps by produceState<List<AppInfo>?>(null, reload) { value = onIo { InstalledApps.load(context) } }
+    val apps by produceState<List<AppInfo>?>(null, reload) {
+        val loaded = onIo { InstalledApps.load(context) }
+        nav.awaitSettled()
+        value = loaded
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { reload++ }
     LaunchedEffect(Unit) {
         if (InstalledApps.hasRuntimePermission(context) && !InstalledApps.granted(context)) permission.launch(InstalledApps.PERMISSION)

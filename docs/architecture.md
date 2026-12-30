@@ -47,6 +47,7 @@ Clash Meta for Android 的配置来源除了 http 还支持 `content://`
 - **Clash Meta 2.11.28 之前**收到 `clash://install-config` 后先关掉自己再打开导入页，会被系统当作后台弹窗拦下（上游修复 6332a9b5）。对策是先打开它的主界面，再发导入请求（`data/Clash.kt`）。
 - **YAML 在节点树上处理，不转成对象。** `password: 0123`、`short-id: 1e5` 按类型解析再写回会变样。
 - **snakeyaml-engine 2.9 有越界 bug**：emoji 恰好跨越读取缓冲区边界时崩溃，因此缓冲区设为不小于全文长度（`core/Yaml.kt`）。
+- **页面切换动画期间不要更新大块内容。** 先在后台准备好（`onIo`），再等 `navigator.awaitSettled()`，最后一次换上；规则最多有四万多条，在界面线程处理会明显掉帧。
 - **策略 `@proxy`** 是内部记号，生成时换成主分组的名字，不会出现在配置里。
 - **按应用分流** 用的是 `PROCESS-NAME,包名`，由 Clash 内核在安卓上按包名匹配。
 

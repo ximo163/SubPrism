@@ -12,9 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -25,6 +27,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 页面栈，带 iOS 式横向推入；系统返回手势会跟手拖动页面。 */
@@ -33,7 +36,7 @@ class Navigator {
     /** [offset] 是页面的水平位置：1 在屏幕右侧外，0 完全盖住。 */
     internal class Entry(val id: Int, val replaces: Boolean, val content: @Composable () -> Unit) {
         val offset = Animatable(1f)
-        var settled = false
+        var settled by mutableStateOf(false)
     }
 
     internal val stack = mutableStateListOf<Entry>()
@@ -44,6 +47,11 @@ class Navigator {
 
     /** 推入新页面，动画结束后去掉原来的顶层页面，返回时直接回到更下一层。 */
     fun replace(content: @Composable () -> Unit) { stack += Entry(next++, true, content) }
+
+    /** 等页面推入的动画走完。大块内容在这之后再换上，否则排版会让动画丢帧。 */
+    suspend fun awaitSettled() {
+        snapshotFlow { stack.lastOrNull()?.settled ?: true }.first { it }
+    }
 
     /** 带动画返回 [count] 层。 */
     fun pop(count: Int = 1) { if (popping == 0) popping = count.coerceAtMost(stack.size) }

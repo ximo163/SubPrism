@@ -74,9 +74,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** 拆开的规则，[index] 是它在最终配置里的位置，从 1 开始。 */
-private class RuleItem(val index: Int, val rule: Generator.FinalRule) {
-    private val parts = rule.text.removeSuffix(",no-resolve").split(',')
+/** 一条规则的显示内容，滚动到时才拆分。 */
+private class RuleText(text: String) {
+    private val parts = text.removeSuffix(",no-resolve").split(',')
     val policy = parts.last()
     val value = if (parts.size > 2) parts.drop(1).dropLast(1).joinToString(",") else "其余所有流量"
     val type = when (parts[0]) {
@@ -84,6 +84,15 @@ private class RuleItem(val index: Int, val rule: Generator.FinalRule) {
         "IP-CIDR6" -> RuleType.IP.title
         else -> RuleType.of(parts[0])?.title ?: parts[0]
     }
+}
+
+/** 要显示的内容，连同它对应的搜索词。规则多时有几万条，一律在后台准备好再整体换上。 */
+private class Shown(val query: String, val rows: List<IndexedValue<Generator.FinalRule>>, val lines: List<IndexedValue<String>>) {
+    fun search(q: String) = Shown(
+        q,
+        rows.filter { Rules.matches(it.value.text, q) || it.value.from.contains(q, ignoreCase = true) },
+        lines.filter { it.value.contains(q, ignoreCase = true) },
+    )
 }
 
 /** 从分流页进入：只有一个订阅时直接打开，多个时先选。 */
@@ -103,29 +112,37 @@ fun RulesPreview(id: String) {
     val nav = LocalNavigator.current
     var query by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableIntStateOf(0) }
-    val loaded by produceState<Result<Generator.Result>?>(null) {
-        value = onIo { runCatching { repository.preview(id) } }
-    }
-    // 列表内容会先于本函数重新执行，在里面直接读状态，会拿到新结果配旧的 rows；所以先取成普通变量
-    val result = loaded
-    val rows = remember(result) { result?.getOrNull()?.rules.orEmpty().mapIndexed { i, r -> RuleItem(i + 1, r) } }
-    val lines = remember(result) { result?.getOrNull()?.yaml.orEmpty().lines() }
-    val q = query.trim()
-    val shownRows = remember(rows, q) { rows.filter { Rules.matches(it.rule.text, q) || it.rule.from.contains(q, ignoreCase = true) } }
-    val shownLines = remember(lines, q) { lines.withIndex().filter { it.value.contains(q, ignoreCase = true) } }
     val pan = remember { Pan() }
     val measurer = rememberTextMeasurer()
+    val loaded by produceState<Result<Shown>?>(null) {
+        val all = onIo {
+            runCatching { repository.preview(id).let { Shown("", it.rules.withIndex().toList(), it.yaml.lines().withIndex().toList()) } }
+        }
+        nav.awaitSettled()
+        value = all
+    }
+    val q = query.trim()
+    val filtered by produceState<Shown?>(null, loaded, q) {
+        val all = loaded?.getOrNull() ?: return@produceState
+        value = if (q.isEmpty()) all else onIo { all.search(q) }
+    }
+    // 列表内容会先于本函数重新执行，在里面直接读状态，可能拿到不配套的新旧数据；所以先取成普通变量
+    val all = loaded?.getOrNull()
+    val error = loaded?.exceptionOrNull()
+    val shown = filtered
+
     // 搜索时横向移到第一处命中，否则命中的文字可能在屏幕外；清空搜索回到行首
-    LaunchedEffect(q, mode, result) {
-        val line = shownLines.firstOrNull()?.value
-        val at = if (q.isEmpty()) -1 else line?.indexOf(q, ignoreCase = true) ?: -1
+    LaunchedEffect(shown, mode) {
+        val word = shown?.query.orEmpty()
+        val line = shown?.lines?.firstOrNull()?.value.orEmpty()
+        val at = if (word.isEmpty()) -1 else line.indexOf(word, ignoreCase = true)
         if (at <= 0) return@LaunchedEffect pan.moveTo(0f)
         snapshotFlow { pan.viewport }.first { it > 0 } // 刚切到本页时还没有布局，等宽度量好
-        val layout = measurer.measure(line!!, codeStyle, softWrap = false, maxLines = 1)
+        val layout = measurer.measure(line, codeStyle, softWrap = false, maxLines = 1)
         pan.reveal(layout.getHorizontalPosition(at, usePrimaryDirection = true), layout.size.width)
     }
     // 行号栏按总行数的位数留宽度
-    val gutter = 18.dp + 8.dp * lines.size.toString().length
+    val gutter = 18.dp + 8.dp * (all?.lines?.size ?: 0).toString().length
 
     Screen(
         "最终规则", onBack = { nav.pop() },
@@ -133,28 +150,32 @@ fun RulesPreview(id: String) {
         listModifier = if (mode == 1) Modifier.panHorizontally(pan) else Modifier,
     ) {
         item { Segmented(listOf("规则", "完整文件"), mode, { mode = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
-        val error = result?.exceptionOrNull()
         when {
-            result == null -> item { EmptyText("正在生成…") }
             error != null -> item { EmptyText(error.message ?: "生成失败") }
-            mode == 0 && shownRows.isEmpty() -> item { EmptyText("没有匹配的规则。\n这类流量会走最后一条：${policyTitle(rows.last().policy)}") }
+            all == null || shown == null -> item { EmptyText("正在生成…") }
+            mode == 0 && shown.rows.isEmpty() -> item {
+                EmptyText("没有匹配的规则。\n这类流量会走最后一条：${policyTitle(RuleText(all.rows.last().value.text).policy)}")
+            }
             mode == 0 -> group(
-                shownRows, key = { it.index },
-                header = if (q.isEmpty()) "共 ${rows.size} 条，从上到下匹配" else "找到 ${shownRows.size} 条，靠前的先生效",
-            ) { row ->
+                shown.rows, key = { it.index },
+                header = if (shown.query.isEmpty()) "共 ${all.rows.size} 条，从上到下匹配" else "找到 ${shown.rows.size} 条，靠前的先生效",
+            ) { (index, rule) ->
+                val text = remember(rule) { RuleText(rule.text) }
                 Cell(
-                    row.value, subtitle = "${row.index} · ${row.type} · ${row.rule.from}", subtitleLines = 1,
+                    text.value, subtitle = "${index + 1} · ${text.type} · ${rule.from}", subtitleLines = 1,
                     trailing = {
-                        Label(policyTitle(row.policy), Modifier.widthIn(max = 150.dp), style = Type.sub, maxLines = 1,
-                            color = policyColor(row.policy))
+                        Label(policyTitle(text.policy), Modifier.widthIn(max = 150.dp), style = Type.sub, maxLines = 1,
+                            color = policyColor(text.policy))
                     },
                 )
             }
-            shownLines.isEmpty() -> item { EmptyText("文件里没有找到") }
+            shown.lines.isEmpty() -> item { EmptyText("文件里没有找到") }
             else -> {
                 item { Spacer(Modifier.height(16.dp)) }
-                items(shownLines, key = { it.index }) { (i, line) ->
-                    CodeLine(i + 1, line, q, pan, gutter, first = i == shownLines.first().index, last = i == shownLines.last().index)
+                val first = shown.lines.first().index
+                val last = shown.lines.last().index
+                items(shown.lines, key = { it.index }) { (i, line) ->
+                    CodeLine(i + 1, line, shown.query, pan, gutter, first = i == first, last = i == last)
                 }
             }
         }

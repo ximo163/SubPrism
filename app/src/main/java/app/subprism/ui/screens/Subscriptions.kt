@@ -272,9 +272,11 @@ private fun Nodes(id: String) {
     val nav = LocalNavigator.current
     var query by rememberSaveable { mutableStateOf("") }
     val nodes by produceState<List<Pair<String, String>>?>(null) {
-        value = onIo {
+        val loaded = onIo {
             runCatching { repository.cached(id) }.getOrNull()?.proxies?.map { it.text("name")!! to it.text("type").orEmpty() }.orEmpty()
         }
+        nav.awaitSettled()
+        value = loaded
     }
     Screen("节点", onBack = { nav.pop() }, search = { SearchField(query, { query = it }, "搜索节点") }) {
         val shown = nodes.orEmpty().filter { it.first.contains(query.trim(), ignoreCase = true) }

@@ -14,7 +14,8 @@ adb shell am force-stop $PKG
 cat > state.json <<'J'
 {"subscriptions":[{"id":"s1","token":"smoke","name":"Smoke","url":"http://127.0.0.1:1/","fetchedAt":1}],
 "rules":{"templateId":"ACL4SSR_Online","customRules":[{"id":"1","type":"DOMAIN","value":"smoke.example.com"}],
-"ruleSets":[{"policy":"DIRECT","path":"ACL4SSR/Clash/Telegram"}]}}
+"ruleSets":[{"policy":"DIRECT","path":"ACL4SSR/Clash/Telegram"},{"policy":"REJECT","path":"ACL4SSR/Clash/BanEasyList"},
+{"policy":"REJECT","path":"ACL4SSR/Clash/BanEasyListChina"},{"policy":"REJECT","path":"ACL4SSR/Clash/BanEasyPrivacy"}]}}
 J
 cat > s1 <<'Y'
 proxies:
@@ -50,6 +51,17 @@ adb pull /sdcard/motion.mp4 shots/motion.mp4
 # 应用列表：按界面文字点进去，确认能看到已安装的应用
 tap() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb exec-out cat /sdcard/ui.xml > ui.xml; adb shell input tap $(python3 scripts/find_text.py ui.xml "$1"); sleep 3; }
 tap 分流
+
+# 三万多条规则时打开预览，记录界面线程有没有卡住（系统在一次卡顿超过 30 帧时才会写日志）
+adb logcat -c
+tap 按生效顺序查看
+adb exec-out screencap -p > shots/92-release-preview.png
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb exec-out cat /sdcard/ui.xml | grep -oE '共 [0-9]+ 条' | head -1
+echo "preview skipped frames: $(adb logcat -d --pid=$(adb shell pidof $PKG) | grep -oE 'Skipped [0-9]+ frames' | tr '\n' ' ')"
+adb shell input keyevent 4
+sleep 2
+
 tap 指定应用走代理
 tap 添加
 sleep 3
