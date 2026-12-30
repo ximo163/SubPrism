@@ -353,6 +353,9 @@ class FlowTest {
 
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName))
         await("打开 Clash Meta")
+        Thread.sleep(3000)
+        rule.waitForIdle()
+        assertTrue("导入成功后不该再提示没有打开", rule.onAllNodesWithText("Clash 没有打开导入页").fetchSemanticsNodes().isEmpty())
         shot("20-linked")
         context.repository.updateRules { it.copy(customRules = it.customRules.dropLast(1)) }
         await("规则有改动，去 Clash 更新")

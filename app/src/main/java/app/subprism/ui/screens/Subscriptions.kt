@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import app.subprism.core.text
 import app.subprism.data.Clash
 import app.subprism.data.Fetcher
@@ -171,14 +172,19 @@ fun SubscriptionDetail(id: String) {
     }
 
     fun import() {
-        if (!Clash.import(context, sub, state.updateHours)) return openClash()
+        val lifecycle = (context as ComponentActivity).lifecycle
+        var covered = false
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) covered = true }
+        lifecycle.addObserver(observer)
+        if (!Clash.import(context, sub, state.updateHours)) {
+            lifecycle.removeObserver(observer)
+            return openClash()
+        }
         scope.launch {
-            // 兜底：过一会儿还停在本页，说明 Clash 没有响应，改用链接
-            val stuck = onIo {
-                delay(2500)
-                (context as ComponentActivity).lifecycle.currentState == Lifecycle.State.RESUMED
-            }
-            if (!stuck) return@launch
+            // 兜底：Clash 的页面打开时会完全盖住本页（ON_STOP）；一直没被盖住，说明它没有响应，改用链接
+            onIo { delay(2500) }
+            lifecycle.removeObserver(observer)
+            if (covered || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
             copyLink(context, repository, overlay, sub, server, silent = true)
             overlay.confirm(
                 "Clash 没有打开导入页", "链接已经复制好了，可以手动添加：在 Clash 里点“配置”→ 右上角加号 →“从 URL 导入”，粘贴后保存。", "打开 Clash",
