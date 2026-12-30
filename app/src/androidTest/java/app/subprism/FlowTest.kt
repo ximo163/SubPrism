@@ -6,6 +6,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -191,6 +192,7 @@ class FlowTest {
         // 长行不换行，左右拖动查看
         rule.onAllNodesWithText("server: s0.example.com", substring = true).onLast().performTouchInput { swipe(centerRight, centerLeft, 200) }
         shot("16d-preview-file-panned")
+        panWhileFlinging()
         type("example.com")
         await("s4.example.com", substring = true)
         shot("16e-preview-file-search")
@@ -276,6 +278,25 @@ class FlowTest {
 
     private fun back() {
         rule.onAllNodes(hasContentDescription("返回")).onLast().performClick()
+        rule.waitForIdle()
+    }
+
+    /** 上下惯性还没停时左右拖，要立刻有反应。 */
+    private fun panWhileFlinging() {
+        val list = rule.onAllNodes(hasScrollToIndexAction()).onLast()
+        fun lines() = rule.onAllNodesWithText("DOMAIN", substring = true).fetchSemanticsNodes().associate { it.id to it.positionInRoot }
+        rule.mainClock.autoAdvance = false
+        list.performTouchInput { swipe(center, center - Offset(0f, 600f), 80) }
+        rule.mainClock.advanceTimeBy(100)
+        val start = lines()
+        rule.mainClock.advanceTimeBy(32)
+        val moving = lines()
+        assertTrue("此时应仍在上下滑动", moving.any { (id, p) -> start[id]?.let { it.y != p.y } == true })
+        list.performTouchInput { swipe(center, center + Offset(250f, 0f), 100) }
+        rule.mainClock.advanceTimeBy(32)
+        val panned = lines()
+        assertTrue("应立刻左右移动", panned.any { (id, p) -> moving[id]?.let { p.x - it.x > 150f } == true })
+        rule.mainClock.autoAdvance = true
         rule.waitForIdle()
     }
 

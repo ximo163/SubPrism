@@ -63,6 +63,7 @@ fun Screen(
     add: AddButton? = null,
     search: (@Composable () -> Unit)? = null,
     bottom: (@Composable () -> Unit)? = null,
+    listModifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
     val list = rememberLazyListState()
@@ -77,7 +78,7 @@ fun Screen(
             val largeTitle = large && !telegram
             val fabSpace = if (telegram && add != null) 72.dp else 0.dp
             LazyColumn(
-                Modifier.fillMaxSize().rubberBand(Orientation.Vertical),
+                Modifier.fillMaxSize().then(listModifier).rubberBand(Orientation.Vertical),
                 state = list,
                 flingBehavior = Glide,
                 contentPadding = PaddingValues(

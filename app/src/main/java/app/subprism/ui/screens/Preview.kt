@@ -1,9 +1,9 @@
 package app.subprism.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,12 +23,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -58,6 +66,9 @@ import app.subprism.ui.kit.Type
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.onIo
+import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** 拆开的规则，[index] 是它在最终配置里的位置，从 1 开始。 */
 private class RuleItem(val index: Int, val rule: Generator.FinalRule) {
@@ -105,6 +116,7 @@ fun RulesPreview(id: String) {
     Screen(
         "最终规则", onBack = { nav.pop() },
         search = { SearchField(query, { query = it }, if (mode == 0) "搜索域名、应用、去向或来源" else "在文件里搜索") },
+        listModifier = if (mode == 1) Modifier.panHorizontally(pan) else Modifier,
     ) {
         item { Segmented(listOf("规则", "完整文件"), mode, { mode = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
         val error = result?.exceptionOrNull()
@@ -150,6 +162,42 @@ private class Pan {
     }
 }
 
+/**
+ * 左右拖动。不能用普通的 scrollable：列表还在惯性滑动时，手指一按下就会被纵向滚动独占，横向要等它停稳才有机会。
+ * 这里抢在列表之前看到触摸（Initial），手指移动超过阈值后按主方向决定归属：横向就接管，纵向原样放行。
+ */
+private fun Modifier.panHorizontally(pan: Pan): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    pointerInput(pan) {
+        var fling: Job? = null
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            fling?.cancel()
+            val tracker = VelocityTracker().apply { addPointerInputChange(down) }
+            var moved = Offset.Zero
+            var owned = false
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                tracker.addPointerInputChange(change)
+                if (!change.pressed) break
+                val delta = change.positionChange()
+                if (!owned) {
+                    moved += delta
+                    if (moved.getDistance() < viewConfiguration.touchSlop) continue
+                    if (abs(moved.x) <= abs(moved.y)) return@awaitEachGesture
+                    owned = true
+                }
+                pan.state.dispatchRawDelta(delta.x)
+                change.consume()
+            }
+            if (owned) {
+                val velocity = tracker.calculateVelocity().x
+                fling = scope.launch { pan.state.scroll { with(Glide) { performFling(velocity) } } }
+            }
+        }
+    }
+}
+
 /** 一行代码，不换行；行号固定在左侧。 */
 @Composable
 private fun CodeLine(number: Int, line: String, query: String, pan: Pan, gutter: Dp, first: Boolean, last: Boolean) {
@@ -157,7 +205,7 @@ private fun CodeLine(number: Int, line: String, query: String, pan: Pan, gutter:
     val colors = palette
     val text = remember(line, query, colors) { highlighted(line, query, colors) }
     Row(
-        Modifier.fillMaxWidth().background(palette.cell).scrollable(pan.state, Orientation.Horizontal, flingBehavior = Glide)
+        Modifier.fillMaxWidth().background(palette.cell)
             .padding(top = if (first) 12.dp else 0.dp, bottom = if (last) 12.dp else 0.dp),
     ) {
         Label("$number", Modifier.width(gutter).padding(end = 10.dp), style = style, color = palette.tertiary, maxLines = 1, align = TextAlign.End)
