@@ -9,6 +9,7 @@ import app.subprism.core.RuleConfig
 import app.subprism.core.Scheme
 import app.subprism.core.Source
 import java.io.File
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.UUID
@@ -138,6 +139,7 @@ class Repository(private val context: Context) {
     private fun describe(e: Exception): String = when (e) {
         is UnknownHostException -> "找不到机场的服务器，请检查网络或订阅地址"
         is SocketTimeoutException -> "连接机场超时"
+        is ConnectException -> "连不上机场的服务器"
         is SSLException -> "机场的证书有问题，可在编辑页打开“忽略证书错误”"
         else -> e.message ?: e.javaClass.simpleName
     }

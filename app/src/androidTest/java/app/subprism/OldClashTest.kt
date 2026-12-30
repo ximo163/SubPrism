@@ -51,6 +51,7 @@ class OldClashTest {
         fun tap(text: String) {
             rule.waitUntil(20_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
             rule.onAllNodesWithText(text).onLast().performClick()
+            rule.waitForIdle()
         }
         tap("Old")
         tap("导入 Clash Meta")

@@ -54,6 +54,7 @@ class FlowTest {
     private val airport = FakeAirport()
 
     @After fun tearDown() {
+        device.takeScreenshot(File(shots, "99-last.png")) // 失败时用来看停在哪里
         device.executeShellCommand("cmd uimode night no")
         airport.close()
     }
