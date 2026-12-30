@@ -1,0 +1,37 @@
+package app.subprism.data
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+
+/** 与 Clash Meta for Android 的对接。 */
+object Clash {
+    private val packages = listOf("com.github.metacubex.clash.meta", "com.github.metacubex.clash.alpha")
+
+    fun installed(context: Context): String? =
+        packages.firstOrNull { context.packageManager.getLaunchIntentForPackage(it) != null }
+
+    /** 打开 Clash 的导入页。没装 Clash Meta 时返回 false。 */
+    fun import(context: Context, sub: Subscription, updateHours: Int): Boolean {
+        val target = installed(context) ?: return false
+        val link = Uri.parse("clash://install-config").buildUpon()
+            .appendQueryParameter("url", ConfigProvider.uri(context, sub).toString())
+            .appendQueryParameter("name", sub.name)
+            .appendQueryParameter("update-interval", (updateHours * 60).toString())
+            .build()
+        return start(context, Intent(Intent.ACTION_VIEW, link).setPackage(target))
+    }
+
+    fun open(context: Context): Boolean {
+        val target = installed(context) ?: return false
+        return start(context, context.packageManager.getLaunchIntentForPackage(target)!!)
+    }
+
+    private fun start(context: Context, intent: Intent): Boolean = try {
+        context.startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}

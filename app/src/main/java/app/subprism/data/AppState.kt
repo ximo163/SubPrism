@@ -1,0 +1,33 @@
+package app.subprism.data
+
+import app.subprism.core.RuleConfig
+import app.subprism.core.Traffic
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Subscription(
+    val id: String,
+    /** 配置地址里的随机口令，知道它才能读到这份配置。 */
+    val token: String,
+    val name: String,
+    val url: String,
+    val userAgent: String = Fetcher.DEFAULT_USER_AGENT,
+    val ignoreCertificate: Boolean = false,
+    val nodeCount: Int = 0,
+    val traffic: Traffic? = null,
+    val fetchedAt: Long = 0,
+    /** 最近一次拉取失败的原因；成功后清空。 */
+    val error: String? = null,
+    /** Clash 最近一次来取配置的时间。 */
+    val servedAt: Long = 0,
+)
+
+@Serializable
+data class AppState(
+    val subscriptions: List<Subscription> = emptyList(),
+    /** 所有订阅共用一套分流规则。 */
+    val rules: RuleConfig = RuleConfig(),
+    val rulesChangedAt: Long = 0,
+    /** 导入 Clash 时设置的自动更新间隔（小时），0 为不自动更新。 */
+    val updateHours: Int = 24,
+)

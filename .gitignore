@@ -1,2 +1,10 @@
 tmp
-
+.gradle
+build
+local.properties
+keystore.properties
+*.jks
+.kotlin
+.idea
+*.iml
+__pycache__
