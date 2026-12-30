@@ -8,17 +8,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -27,17 +30,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private val barHeight = 48.dp
 private val searchHeight = 50.dp
 
 /** 底部标签栏占用的高度，页面据此留白。 */
 val LocalBottomBar = compositionLocalOf { 0.dp }
 
+/** Telegram 风格下，首页的分区标签画在顶栏里。 */
+val LocalHomeTabs = compositionLocalOf<(@Composable () -> Unit)?> { null }
+val homeTabsHeight = 46.dp
+
+/** 首页的“新增”按钮：iOS 放在导航栏右侧，Telegram 是右下角的圆形按钮。 */
+class AddButton(val description: String, val onClick: () -> Unit)
+
 /**
- * 页面骨架。[large] 为首页样式：大标题随内容滚走后，小标题在导航栏淡入。
+ * 页面骨架。[large] 表示首页：iOS 用大标题，随内容滚走后小标题淡入；Telegram 在顶栏里放分区标签。
  * [search] 固定在导航栏下方，[bottom] 固定在页面底部。
  */
 @Composable
@@ -46,62 +58,46 @@ fun Screen(
     large: Boolean = false,
     onBack: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
+    add: AddButton? = null,
     search: (@Composable () -> Unit)? = null,
     bottom: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val list = rememberLazyListState()
-    val threshold = if (large) 90 else 4
-    val scrolled by remember {
-        derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > threshold }
-    }
-    val barAlpha by animateFloatAsState(if (scrolled) 1f else 0f, label = "bar")
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val below = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+    val tabs = if (large) LocalHomeTabs.current else null
+    val top = status + (if (telegram) 56.dp else 48.dp) +
+        (if (search != null) searchHeight else 0.dp) + (if (tabs != null) homeTabsHeight else 0.dp)
 
     Column(Modifier.fillMaxSize().background(palette.background)) {
         Box(Modifier.weight(1f)) {
+            val largeTitle = large && !telegram
+            val fabSpace = if (telegram && add != null) 72.dp else 0.dp
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = list,
                 contentPadding = PaddingValues(
-                    top = status + barHeight + if (search != null) searchHeight else 0.dp,
-                    bottom = 32.dp + if (bottom == null) maxOf(below, LocalBottomBar.current) else 0.dp,
+                    top = top,
+                    bottom = 32.dp + fabSpace + if (bottom == null) maxOf(below, LocalBottomBar.current) else 0.dp,
                 ),
             ) {
-                if (large) item { Label(title, Modifier.padding(horizontal = 20.dp), style = Type.largeTitle) }
+                if (largeTitle) item { Label(title, Modifier.padding(horizontal = 20.dp), style = Type.largeTitle) }
                 content()
             }
-            Box {
-                if (!large) Box(Modifier.matchParentSize().background(palette.background))
-                Box(Modifier.matchParentSize().alpha(barAlpha).background(palette.bar))
-                Column(Modifier.fillMaxWidth().padding(top = status)) {
-                    Box(Modifier.fillMaxWidth().height(barHeight)) {
-                        Label(
-                            title,
-                            Modifier.align(Alignment.Center).padding(horizontal = 96.dp).alpha(if (large) barAlpha else 1f),
-                            style = Type.title, maxLines = 1, align = TextAlign.Center,
-                        )
-                        if (onBack != null) {
-                            Row(
-                                Modifier.align(Alignment.CenterStart).fadePress(onClick = onBack).height(barHeight).padding(start = 8.dp, end = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Back, palette.accent)
-                                Label("返回", color = palette.accent)
-                            }
-                        }
-                        if (action != null) Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)) { action() }
-                    }
-                    if (search != null) {
-                        Box(Modifier.fillMaxWidth().height(searchHeight).padding(horizontal = 16.dp), Alignment.Center) { search() }
-                    }
-                    Box(Modifier.fillMaxWidth().height(0.5.dp).alpha(barAlpha).background(palette.separator))
+            if (telegram) {
+                TelegramBar(if (large) "SubPrism" else title, status, onBack, action, search, tabs)
+                if (add != null) Fab(add, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp + below))
+            } else {
+                val threshold = if (large) 90 else 4
+                val scrolled by remember {
+                    derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > threshold }
                 }
+                IosBar(title, large, scrolled, status, onBack, action, add, search)
             }
         }
         if (bottom != null) {
-            Column(Modifier.fillMaxWidth().background(palette.bar)) {
+            Column(Modifier.fillMaxWidth().background(if (telegram) palette.cell else palette.bar)) {
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(palette.separator))
                 Box(Modifier.padding(16.dp, 10.dp)) { bottom() }
                 Box(Modifier.height(below))
@@ -111,7 +107,79 @@ fun Screen(
 }
 
 @Composable
+private fun IosBar(
+    title: String, large: Boolean, scrolled: Boolean, status: Dp,
+    onBack: (() -> Unit)?, action: (@Composable () -> Unit)?, add: AddButton?, search: (@Composable () -> Unit)?,
+) {
+    val barAlpha by animateFloatAsState(if (scrolled) 1f else 0f, label = "bar")
+    Box {
+        if (!large) Box(Modifier.matchParentSize().background(palette.background))
+        Box(Modifier.matchParentSize().alpha(barAlpha).background(palette.bar))
+        Column(Modifier.fillMaxWidth().padding(top = status)) {
+            Box(Modifier.fillMaxWidth().height(48.dp)) {
+                Label(
+                    title,
+                    Modifier.align(Alignment.Center).padding(horizontal = 96.dp).alpha(if (large) barAlpha else 1f),
+                    style = Type.title, maxLines = 1, align = TextAlign.Center,
+                )
+                if (onBack != null) {
+                    Row(
+                        Modifier.align(Alignment.CenterStart).fadePress(onClick = onBack).fillMaxHeight().padding(start = 8.dp, end = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Back, palette.accent)
+                        Label("返回", color = palette.accent)
+                    }
+                }
+                Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)) {
+                    action?.invoke()
+                    if (add != null) Icon(Icons.Plus, palette.accent, Modifier.fadePress(onClick = add.onClick).padding(8.dp), 28.dp, add.description)
+                }
+            }
+            if (search != null) {
+                Box(Modifier.fillMaxWidth().height(searchHeight).padding(horizontal = 16.dp), Alignment.Center) { search() }
+            }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).alpha(barAlpha).background(palette.separator))
+        }
+    }
+}
+
+/** 实色顶栏：标题靠左，状态栏区域略深。 */
+@Composable
+private fun TelegramBar(
+    title: String, status: Dp, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?,
+    search: (@Composable () -> Unit)?, tabs: (@Composable () -> Unit)?,
+) {
+    Column(Modifier.fillMaxWidth().shadow(3.dp).background(palette.bar)) {
+        Box(Modifier.fillMaxWidth().height(status).background(Color(0x26000000)))
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                Box(Modifier.fadePress(onClick = onBack).size(56.dp), Alignment.Center) {
+                    Icon(Icons.Arrow, palette.barAction, description = "返回")
+                }
+            }
+            Label(
+                title, Modifier.weight(1f).padding(start = if (onBack != null) 16.dp else 21.dp, end = 12.dp),
+                style = Type.barTitle, color = palette.onBar, maxLines = 1,
+            )
+            action?.invoke()
+        }
+        if (search != null) {
+            Box(Modifier.fillMaxWidth().height(searchHeight).padding(horizontal = 16.dp), Alignment.TopCenter) { search() }
+        }
+        if (tabs != null) Box(Modifier.fillMaxWidth().height(homeTabsHeight)) { tabs() }
+    }
+}
+
+@Composable
+private fun Fab(add: AddButton, modifier: Modifier) = Box(
+    modifier.shadow(6.dp, CircleShape).pressable(Color(0xFF65A9E0), pressed = Color(0xFF5794C7), onClick = add.onClick).size(56.dp),
+    Alignment.Center,
+) { Icon(Icons.Plus, Color.White, description = add.description) }
+
+/** 导航栏右侧的文字按钮。 */
+@Composable
 fun TextAction(text: String, enabled: Boolean = true, onClick: () -> Unit) = Label(
-    text, Modifier.alpha(if (enabled) 1f else 0.35f).fadePress(enabled, onClick).padding(vertical = 10.dp),
-    style = Type.title, color = palette.accent,
+    text, Modifier.alpha(if (enabled) 1f else 0.4f).fadePress(enabled, onClick).padding(vertical = 10.dp),
+    style = Type.title, color = palette.barAction,
 )

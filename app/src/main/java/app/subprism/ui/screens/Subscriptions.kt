@@ -39,6 +39,7 @@ import app.subprism.data.Fetcher
 import app.subprism.data.Repository
 import app.subprism.data.Subscription
 import app.subprism.ui.LocalRepository
+import app.subprism.ui.kit.AddButton
 import app.subprism.ui.kit.Avatar
 import app.subprism.ui.kit.Badge
 import app.subprism.ui.kit.Cell
@@ -50,15 +51,17 @@ import app.subprism.ui.kit.Label
 import app.subprism.ui.kit.LocalNavigator
 import app.subprism.ui.kit.LocalOverlay
 import app.subprism.ui.kit.Option
+import app.subprism.ui.kit.ProfileHeader
 import app.subprism.ui.kit.Screen
 import app.subprism.ui.kit.SearchField
 import app.subprism.ui.kit.TextAction
 import app.subprism.ui.kit.Toggle
 import app.subprism.ui.kit.Type
-import app.subprism.ui.kit.fadePress
+import app.subprism.ui.kit.cellPadding
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
+import app.subprism.ui.kit.telegram
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,7 +76,7 @@ fun SubscriptionsHome() {
     val add = { nav.push { SubscriptionEdit(null) } }
     Screen(
         "订阅", large = true,
-        action = { Icon(Icons.Plus, palette.accent, Modifier.fadePress(onClick = add).padding(8.dp), 28.dp, "添加订阅") },
+        add = AddButton("添加订阅", add),
     ) {
         if (state.subscriptions.isEmpty()) {
             item { Empty(add) }
@@ -156,19 +159,9 @@ fun SubscriptionDetail(id: String) {
     val linked = sub.servedAt > 0
     val outdated = linked && state.rulesChangedAt > sub.servedAt
 
-    Screen(sub.name, onBack = { nav.pop() }, action = { TextAction("编辑") { nav.push { SubscriptionEdit(id) } } }) {
+    Screen(if (telegram) "" else sub.name, onBack = { nav.pop() }, action = { TextAction("编辑") { nav.push { SubscriptionEdit(id) } } }) {
         item {
-            Column(
-                Modifier.fillMaxWidth().padding(top = 16.dp, start = 32.dp, end = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Avatar(sub.name, sub.id, 84.dp)
-                Label(sub.name, Modifier.padding(top = 8.dp), style = Type.largeTitle.copy(fontSize = Type.title.fontSize * 1.4f), align = TextAlign.Center)
-                Label(
-                    sub.error ?: "${timeAgo(sub.fetchedAt)}更新", style = Type.sub, align = TextAlign.Center,
-                    color = if (sub.error != null) palette.red else palette.secondary,
-                )
-            }
+            ProfileHeader(sub.name, sub.id, sub.error ?: "${timeAgo(sub.fetchedAt)}更新", error = sub.error != null)
         }
         item {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,7 +178,7 @@ fun SubscriptionDetail(id: String) {
         }
         sub.traffic?.let { traffic ->
             rows({
-                Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(cellPadding, 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row {
                         Label("已用 ${bytes(traffic.used)}", Modifier.weight(1f))
                         Label("共 ${bytes(traffic.total)}", color = palette.secondary)
@@ -285,7 +278,7 @@ fun SubscriptionEdit(id: String?) {
         rows(
             {
                 Field(
-                    url, { url = it.filterNot(Char::isWhitespace) }, "https://…", Modifier.fillMaxWidth().padding(16.dp, 12.dp),
+                    url, { url = it.filterNot(Char::isWhitespace) }, "https://…", Modifier.fillMaxWidth().padding(cellPadding, 12.dp),
                     singleLine = false, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                 )
             },
@@ -301,11 +294,11 @@ fun SubscriptionEdit(id: String?) {
             header = "订阅链接",
         )
         rows(
-            { Field(name, { name = it }, "不填则用机场提供的名称", Modifier.fillMaxWidth().padding(16.dp, 12.dp)) },
+            { Field(name, { name = it }, "不填则用机场提供的名称", Modifier.fillMaxWidth().padding(cellPadding, 12.dp)) },
             header = "名称",
         )
         rows(
-            { Field(agent, { agent = it }, Fetcher.DEFAULT_USER_AGENT, Modifier.fillMaxWidth().padding(16.dp, 12.dp)) },
+            { Field(agent, { agent = it }, Fetcher.DEFAULT_USER_AGENT, Modifier.fillMaxWidth().padding(cellPadding, 12.dp)) },
             {
                 Cell("选择常用标识", titleColor = palette.accent) {
                     overlay.sheet("客户端标识", Fetcher.userAgents.map { ua -> Option(ua, ua == agent) { agent = ua } })

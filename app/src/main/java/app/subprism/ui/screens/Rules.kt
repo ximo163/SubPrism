@@ -31,6 +31,7 @@ import app.subprism.ui.kit.Option
 import app.subprism.ui.kit.Screen
 import app.subprism.ui.kit.TextAction
 import app.subprism.ui.kit.Toggle
+import app.subprism.ui.kit.cellPadding
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
@@ -204,7 +205,7 @@ fun RuleEdit(id: String?) {
             }
         })
         rows(
-            { Field(value, { value = it }, type.hint, Modifier.fillMaxWidth().padding(16.dp, 12.dp), singleLine = type != RuleType.PROCESS) },
+            { Field(value, { value = it }, type.hint, Modifier.fillMaxWidth().padding(cellPadding, 12.dp), singleLine = type != RuleType.PROCESS) },
             footer = if (value.isNotBlank() && normalized == null) "格式不对，应该是：${type.hint}" else "${type.key} 规则",
         )
         rows(

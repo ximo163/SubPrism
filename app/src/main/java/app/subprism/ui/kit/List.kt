@@ -1,6 +1,7 @@
 package app.subprism.ui.kit
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +23,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val radius = 12.dp
 private val margin = 16.dp
 
-/** 圆角分组列表。每行是独立的惰性条目，几百行也不卡。 */
+/**
+ * 分组列表：iOS 是带边距的圆角卡片，Telegram 是通栏白底、灰带分隔、蓝色小标题。
+ * 每行是独立的惰性条目，几百行也不卡。
+ */
 fun <T> LazyListScope.group(
     items: List<T>,
     header: String? = null,
@@ -37,21 +42,30 @@ fun <T> LazyListScope.group(
     inset: Dp = 16.dp,
     row: @Composable (T) -> Unit,
 ) {
-    item { if (header != null) GroupText(header, top = 22.dp, bottom = 7.dp) else Spacer(Modifier.height(22.dp)) }
+    item { GroupHeader(header) }
     items(items.size, key?.let { k -> { i: Int -> k(items[i]) } }) { i ->
-        val top = if (i == 0) radius else 0.dp
-        val bottom = if (i == items.lastIndex) radius else 0.dp
-        Column(
-            Modifier.padding(horizontal = margin).fillMaxWidth()
-                .clip(RoundedCornerShape(top, top, bottom, bottom)).background(palette.cell),
-        ) {
-            row(items[i])
-            if (i < items.lastIndex) {
-                Box(Modifier.padding(start = inset).fillMaxWidth().height(0.5.dp).background(palette.separator))
+        val last = i == items.lastIndex
+        if (telegram) {
+            Column(Modifier.fillMaxWidth().background(palette.cell)) {
+                row(items[i])
+                Line(if (last) 0.dp else if (inset == 16.dp) 21.dp else inset + 8.dp)
+            }
+        } else {
+            val top = if (i == 0) radius else 0.dp
+            val bottom = if (last) radius else 0.dp
+            Column(
+                Modifier.padding(horizontal = margin).fillMaxWidth()
+                    .clip(RoundedCornerShape(top, top, bottom, bottom)).background(palette.cell),
+            ) {
+                row(items[i])
+                if (!last) Line(inset)
             }
         }
     }
-    if (footer != null) item { GroupText(footer, top = 7.dp, bottom = 0.dp) }
+    if (footer != null) item {
+        val side = if (telegram) 21.dp else margin * 2
+        Label(footer, Modifier.padding(start = side, end = side, top = 7.dp), style = Type.caption, color = palette.secondary)
+    }
 }
 
 /** 固定几行的分组；传 null 的行不显示。 */
@@ -63,10 +77,25 @@ fun LazyListScope.rows(
 ) = group(rows.filterNotNull(), header, footer, inset = inset) { it() }
 
 @Composable
-private fun GroupText(text: String, top: Dp, bottom: Dp) = Label(
-    text, Modifier.padding(start = margin * 2, end = margin * 2, top = top, bottom = bottom),
-    style = Type.caption, color = palette.secondary,
-)
+private fun GroupHeader(text: String?) = when {
+    telegram -> Column(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(12.dp))
+        Line(0.dp)
+        if (text != null) Label(
+            text, Modifier.fillMaxWidth().background(palette.cell).padding(start = 21.dp, end = 21.dp, top = 14.dp, bottom = 6.dp),
+            style = Type.title.copy(fontSize = Type.sub.fontSize * 1.07f), color = palette.accent,
+        )
+    }
+    text != null -> Label(
+        text, Modifier.padding(start = margin * 2, end = margin * 2, top = 22.dp, bottom = 7.dp),
+        style = Type.caption, color = palette.secondary,
+    )
+    else -> Spacer(Modifier.height(22.dp))
+}
+
+@Composable
+private fun Line(inset: Dp) =
+    Box(Modifier.padding(start = inset).fillMaxWidth().height(0.5.dp).background(palette.separator))
 
 @Composable
 fun Cell(
@@ -85,26 +114,31 @@ fun Cell(
     Row(
         modifier.fillMaxWidth()
             .then(if (onClick != null) Modifier.pressable(palette.cell, onClick = onClick) else Modifier)
-            .heightIn(min = 46.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+            .heightIn(min = if (telegram) 50.dp else 46.dp).padding(horizontal = cellPadding, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (telegram) 15.dp else 12.dp),
     ) {
         leading?.invoke()
         Column(Modifier.weight(1f)) {
             Label(title, color = titleColor, maxLines = 2)
             if (!subtitle.isNullOrEmpty()) Label(subtitle, style = Type.sub, color = subtitleColor, maxLines = subtitleLines)
         }
-        if (value != null) Label(value, Modifier.widthIn(max = 190.dp), color = palette.secondary, maxLines = 1)
+        // Telegram 用蓝字表示可改的值，不画箭头
+        if (value != null) Label(
+            value, Modifier.widthIn(max = 190.dp), color = if (telegram && onClick != null) palette.accent else palette.secondary, maxLines = 1,
+        )
         trailing?.invoke()
-        if (chevron) Icon(Icons.Chevron, palette.tertiary, size = 16.dp)
+        if (chevron && !telegram) Icon(Icons.Chevron, palette.tertiary, size = 16.dp)
     }
 }
 
-/** 彩色方块图标，iOS 设置页的样子。 */
+/** 行首图标：iOS 设置页的彩色方块；Telegram 是灰色线条图标。 */
 @Composable
-fun Badge(icon: ImageVector, color: Color) = Box(
-    Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(color), Alignment.Center,
-) { Icon(icon, Color.White, size = 19.dp) }
+fun Badge(icon: ImageVector, color: Color) =
+    if (telegram) Box(Modifier.size(30.dp), Alignment.CenterStart) { Icon(icon, palette.gray) }
+    else Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(color), Alignment.Center) {
+        Icon(icon, Color.White, size = 19.dp)
+    }
 
 private val avatarColors = listOf(
     0xFFFF885E to 0xFFFF516A, 0xFFFFCD6A to 0xFFFFA85C, 0xFF82B1FF to 0xFF665FFF,
@@ -122,7 +156,35 @@ fun Avatar(name: String, seed: String, size: Dp = 50.dp) {
     ) { Label(initial, style = Type.title.copy(fontSize = Type.title.fontSize * (size / 42.dp)), color = Color.White) }
 }
 
+/** 详情页头部：iOS 居中大头像；Telegram 是顶栏向下延伸的蓝色区域，头像在左。 */
+@Composable
+fun ProfileHeader(name: String, seed: String, status: String, error: Boolean) {
+    if (telegram) Row(
+        Modifier.fillMaxWidth().background(palette.bar).padding(start = 21.dp, end = 21.dp, top = 6.dp, bottom = 18.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Avatar(name, seed, 64.dp)
+        Column(Modifier.weight(1f)) {
+            Label(name, style = Type.barTitle, color = palette.onBar, maxLines = 2)
+            Label(status, Modifier.padding(top = 2.dp), style = Type.sub, color = if (error) Color(0xFFFFD2CC) else Color(0xFFD5E8F7))
+        }
+    } else Column(
+        Modifier.fillMaxWidth().padding(top = 16.dp, start = 32.dp, end = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Avatar(name, seed, 84.dp)
+        Label(name, Modifier.padding(top = 8.dp), style = Type.largeTitle.copy(fontSize = Type.title.fontSize * 1.4f), align = TextAlign.Center)
+        Label(status, style = Type.sub, align = TextAlign.Center, color = if (error) palette.red else palette.secondary)
+    }
+}
+
 @Composable
 fun CheckCircle(checked: Boolean) = Box(
-    Modifier.size(24.dp).clip(CircleShape).background(if (checked) palette.accent else palette.fill), Alignment.Center,
+    Modifier.size(24.dp).clip(CircleShape)
+        .then(
+            if (checked) Modifier.background(palette.accent)
+            else if (telegram) Modifier.border(1.5.dp, palette.tertiary, CircleShape)
+            else Modifier.background(palette.fill),
+        ),
+    Alignment.Center,
 ) { if (checked) Icon(Icons.Check, Color.White, size = 16.dp) }

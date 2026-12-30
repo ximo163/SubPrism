@@ -25,6 +25,7 @@ import app.subprism.ui.kit.LocalOverlay
 import app.subprism.ui.kit.Option
 import app.subprism.ui.kit.Screen
 import app.subprism.ui.kit.TextAction
+import app.subprism.ui.kit.cellPadding
 import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
@@ -109,7 +110,7 @@ private fun GroupEdit(original: String?) {
         if (old == null) "新建策略组" else "编辑策略组", onBack = { nav.pop() }, action = { TextAction("完成") { save() } },
     ) {
         rows(
-            { Field(name, { name = it }, "例如：日本节点", Modifier.fillMaxWidth().padding(16.dp, 12.dp)) },
+            { Field(name, { name = it }, "例如：日本节点", Modifier.fillMaxWidth().padding(cellPadding, 12.dp)) },
             {
                 Cell("选择方式", value = typeTitle(type), chevron = true) {
                     overlay.sheet("选择方式", types.map { (id, title) -> Option(title, id == type) { type = id } })
@@ -117,7 +118,7 @@ private fun GroupEdit(original: String?) {
             },
         )
         rows(
-            { Field(filter, { filter = it }, "例如：日本|JP|东京", Modifier.fillMaxWidth().padding(16.dp, 12.dp)) },
+            { Field(filter, { filter = it }, "例如：日本|JP|东京", Modifier.fillMaxWidth().padding(cellPadding, 12.dp)) },
             if (filter != ".*") { { Cell("全部节点", titleColor = palette.accent) { filter = ".*" } } } else null,
             header = "按名称筛选节点",
             footer = when {

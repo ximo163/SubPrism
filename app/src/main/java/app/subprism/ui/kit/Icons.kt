@@ -15,6 +15,8 @@ object Icons {
     val Sliders = icon("M4 8h8 M18 8h2 M4 16h2 M12 16h8 M15 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M9 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6z")
     val Plus = icon("M12 5v14 M5 12h14")
     val Back = icon("M15 4l-8 8 8 8", 2.4f)
+    val Arrow = icon("M20 12H4.5 M11 5l-7 7 7 7", 2f)
+    val Palette = icon("M5 4h9v7H5z M14 6h4v7h-7v3 M9.5 16h3v5h-3z")
     val Chevron = icon("M9 6l6 6-6 6", 2.4f)
     val Check = icon("M5 12.5l5 5L19.5 7", 2.4f)
     val Search = icon("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M15.5 15.5L20 20", 2.2f)

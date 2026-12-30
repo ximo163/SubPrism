@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import app.subprism.BuildConfig
+import app.subprism.data.Style
 import app.subprism.ui.LocalRepository
 import app.subprism.ui.kit.Badge
 import app.subprism.ui.kit.Cell
@@ -15,6 +16,11 @@ import app.subprism.ui.kit.Screen
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
 
+private fun styleTitle(style: Style) = when (style) {
+    Style.IOS -> "iOS"
+    Style.TELEGRAM -> "Telegram"
+}
+
 private fun hours(n: Int) = if (n == 0) "关闭" else "每 $n 小时"
 
 @Composable
@@ -23,6 +29,16 @@ fun SettingsHome() {
     val overlay = LocalOverlay.current
     val state by repository.state.collectAsState()
     Screen("设置", large = true) {
+        rows(
+            {
+                Cell("界面风格", leading = { Badge(Icons.Palette, palette.purple) }, value = styleTitle(state.style), chevron = true) {
+                    overlay.sheet("界面风格", Style.entries.map { s ->
+                        Option(styleTitle(s), s == state.style) { repository.update { it.copy(style = s) } }
+                    })
+                }
+            },
+            inset = 58.dp,
+        )
         rows(
             {
                 Cell("自动更新", leading = { Badge(Icons.Clock, palette.accent) }, value = hours(state.updateHours), chevron = true) {

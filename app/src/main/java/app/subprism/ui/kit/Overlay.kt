@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -114,12 +115,12 @@ private fun Modal(modal: Any, onGone: () -> Unit) {
     when (modal) {
         is Overlay.Sheet -> Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
             AnimatedVisibility(visible, enter = slideInVertically(tween(280)) { it }, exit = slideOutVertically(tween(220)) { it }) {
-                SheetBody(modal, ::close)
+                if (telegram) TelegramSheet(modal, ::close) else SheetBody(modal, ::close)
             }
         }
         is Overlay.Alert -> Box(Modifier.fillMaxSize(), Alignment.Center) {
             AnimatedVisibility(visible, enter = fadeIn(tween(180)), exit = fadeOut(tween(150))) {
-                AlertBody(modal, ::close)
+                if (telegram) TelegramAlert(modal, ::close) else AlertBody(modal, ::close)
             }
         }
     }
@@ -180,6 +181,51 @@ private fun AlertBody(alert: Overlay.Alert, close: ((() -> Unit)?) -> Unit) {
             Box(Modifier.weight(1f).fillMaxHeight().pressable(palette.cell) { close(alert.onConfirm) }, Alignment.Center) {
                 Label(alert.confirm, style = Type.title, color = if (alert.destructive) palette.red else palette.accent)
             }
+        }
+    }
+}
+
+/** 通栏底部菜单，选项靠左。 */
+@Composable
+private fun TelegramSheet(sheet: Overlay.Sheet, close: ((() -> Unit)?) -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxWidth().background(palette.cell).navigationBarsPadding().heightIn(max = 480.dp),
+        contentPadding = PaddingValues(vertical = 8.dp),
+    ) {
+        sheet.title?.let { title ->
+            item { Label(title, Modifier.fillMaxWidth().padding(21.dp, 12.dp), style = Type.sub, color = palette.secondary) }
+        }
+        items(sheet.options) { o ->
+            Row(
+                Modifier.fillMaxWidth().pressable(palette.cell) { close(o.onPick) }.height(50.dp).padding(horizontal = 21.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Label(
+                    o.title, Modifier.weight(1f), maxLines = 1,
+                    color = if (o.destructive) palette.red else if (o.selected) palette.accent else palette.text,
+                )
+                if (o.selected) Icon(Icons.Check, palette.accent, size = 20.dp, description = "已选")
+            }
+        }
+    }
+}
+
+/** 标题和正文靠左，文字按钮在右下角。 */
+@Composable
+private fun TelegramAlert(alert: Overlay.Alert, close: ((() -> Unit)?) -> Unit) {
+    Column(Modifier.width(312.dp).clip(RoundedCornerShape(4.dp)).background(palette.cell)) {
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Label(alert.title, style = Type.barTitle)
+            Label(alert.message)
+        }
+        Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
+            @Composable
+            fun Button(text: String, color: Color, then: (() -> Unit)?) = Label(
+                text, Modifier.clip(RoundedCornerShape(3.dp)).pressable(palette.cell) { close(then) }.padding(16.dp, 9.dp),
+                style = Type.title, color = color,
+            )
+            if (alert.onConfirm != null) Button("取消", palette.accent, null)
+            Button(alert.confirm, if (alert.destructive) palette.red else palette.accent, alert.onConfirm)
         }
     }
 }

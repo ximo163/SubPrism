@@ -22,6 +22,9 @@ data class Subscription(
     val servedAt: Long = 0,
 )
 
+/** 界面风格。 */
+enum class Style { IOS, TELEGRAM }
+
 @Serializable
 data class AppState(
     val subscriptions: List<Subscription> = emptyList(),
@@ -30,4 +33,5 @@ data class AppState(
     val rulesChangedAt: Long = 0,
     /** 导入 Clash 时设置的自动更新间隔（小时），0 为不自动更新。 */
     val updateHours: Int = 24,
+    val style: Style = Style.IOS,
 )

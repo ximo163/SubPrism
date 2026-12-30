@@ -42,6 +42,11 @@ Clash Meta for Android 的配置来源除了 http 还支持 `content://`
 - **策略 `@proxy`** 是内部记号，生成时换成主分组的名字，不会出现在配置里。
 - **按应用分流** 用的是 `PROCESS-NAME,包名`，由 Clash 内核在安卓上按包名匹配。
 
+## 界面风格
+
+两种风格共用全部页面代码，差异只写在 `ui/kit` 里：颜色在 `Theme.kt`，结构差异在各组件内用 `telegram` 判断。
+`ui/screens` 不应该出现按风格区分的布局。加新组件时，两种风格都要实现。
+
 ## 存储
 
 `files/state.json` 保存全部状态（`data/AppState.kt`），`files/sources/<id>` 是订阅原文缓存。

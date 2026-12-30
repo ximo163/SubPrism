@@ -2,6 +2,7 @@ package app.subprism
 
 import android.net.Uri
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -170,6 +171,71 @@ class FlowTest {
         shot("23-dark-home")
         tap("分流")
         shot("24-dark-rules")
+        device.executeShellCommand("cmd uimode night no")
+        Thread.sleep(2000)
+        telegramStyle()
+    }
+
+    /** 切到 Telegram 风格，把主要界面走一遍。 */
+    private fun telegramStyle() {
+        tap("设置")
+        tap("界面风格")
+        shot("30-style-sheet")
+        tap("Telegram")
+        await("Telegram")
+        shot("31-tg-settings")
+        tap("订阅")
+        shot("32-tg-home")
+        tap("Test Airport")
+        await("立即更新")
+        shot("33-tg-detail")
+        tap("编辑")
+        await("订阅链接")
+        shot("34-tg-edit")
+        back()
+        await("立即更新")
+        back()
+        tap("分流")
+        shot("35-tg-rules")
+        tap("应用")
+        await("添加")
+        shot("36-tg-app-rules")
+        tap("添加")
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("正在读取应用列表…").fetchSemanticsNodes().isEmpty() }
+        rule.onNode(isToggleable()).performClick()
+        tap("Settings")
+        shot("37-tg-apps")
+        tap("为这 1 个应用选择去向")
+        await("拦截")
+        shot("38-tg-sheet")
+        tap("拦截")
+        await("拦截 · com.android.settings")
+        back()
+        tap("方案")
+        await("机场原规则")
+        tap("标准")
+        await("更换")
+        shot("39-tg-alert")
+        tap("取消")
+        back()
+        tap("规则集")
+        await("添加")
+        shot("40-tg-rulesets")
+        back()
+        await("其余流量")
+        device.executeShellCommand("cmd uimode night yes")
+        Thread.sleep(2000)
+        shot("41-tg-dark-rules")
+        tap("订阅")
+        shot("42-tg-dark-home")
+        tap("Test Airport")
+        await("立即更新")
+        shot("43-tg-dark-detail")
+    }
+
+    private fun back() {
+        rule.onAllNodes(hasContentDescription("返回")).onLast().performClick()
+        rule.waitForIdle()
     }
 
     /** 像 Clash 那样通过 content:// 读取，检查内容。 */
