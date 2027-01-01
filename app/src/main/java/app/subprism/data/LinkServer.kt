@@ -8,6 +8,9 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLEncoder
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
 class LinkServer(private val repository: Repository) {
     sealed interface State {
         data object Off : State
-        data class On(val port: Int, val lan: Boolean) : State
+        /** 本机地址监听成功。[lan] 是同时在监听的局域网地址，[failed] 是端口被别的应用占用的。 */
+        data class On(val port: Int, val lan: Set<String> = emptySet(), val failed: Set<String> = emptySet()) : State
         /** 端口被占用等原因导致监听失败。 */
         data class Failed(val port: Int) : State
     }
@@ -27,28 +31,63 @@ class LinkServer(private val repository: Repository) {
     private val mutable = MutableStateFlow<State>(State.Off)
     val state: StateFlow<State> = mutable.asStateFlow()
 
-    private var socket: ServerSocket? = null
+    private val listeners = mutableMapOf<String, Listener>()
     private val workers = Executors.newCachedThreadPool()
+    private val timer = Executors.newSingleThreadScheduledExecutor()
+    private var watch: ScheduledFuture<*>? = null
 
-    @Synchronized
-    fun start(port: Int, lan: Boolean) {
-        if (mutable.value == State.On(port, lan)) return
-        stop()
-        val server = bind(port, lan)
-        socket = server
-        mutable.value = if (server != null) State.On(port, lan) else State.Failed(port)
-        if (server != null) workers.execute {
-            while (!server.isClosed) runCatching {
-                val client = server.accept()
+    /** 在一个地址上接收连接。 */
+    private inner class Listener(private val socket: ServerSocket) {
+        private val acceptor = thread(isDaemon = true) {
+            while (!socket.isClosed) runCatching {
+                val client = socket.accept()
                 workers.execute { client.use { c -> runCatching { handle(c) } } }
             }
         }
+
+        /** 要等接收线程退出才算关完：它还停在 accept 里时，系统仍认为端口被占用，马上重新监听会失败。 */
+        fun close() {
+            socket.close()
+            acceptor.join(1000)
+        }
+    }
+
+    /**
+     * 按当前设置监听，可重复调用。每个地址各用一个套接字，增减局域网地址时不影响本机的；
+     * 也因此不会监听到 IPv6 的公网地址。
+     */
+    @Synchronized
+    fun start() {
+        val settings = repository.state.value
+        val port = settings.port
+        if ((mutable.value as? State.On)?.port != port) stop()
+        val wanted = setOf(LOCAL) + if (settings.lan) Lan.addresses().filter(settings::listensOn).map { it.ip } else emptyList()
+        (listeners.keys - wanted).forEach { listeners.remove(it)?.close() }
+        (wanted - listeners.keys).forEach { ip -> bind(ip, port)?.let { listeners[ip] = Listener(it) } }
+        if (LOCAL !in listeners) {
+            stop()
+            mutable.value = State.Failed(port)
+            return
+        }
+        mutable.value = State.On(port, listeners.keys - LOCAL, wanted - listeners.keys)
+        // 换 Wi-Fi、开关热点没有统一的通知，隔几秒核对一次
+        if (!settings.lan) stopWatching()
+        else if (watch == null) watch = timer.scheduleWithFixedDelay({ runCatching { check() } }, 3, 3, TimeUnit.SECONDS)
+    }
+
+    @Synchronized
+    private fun check() { if (mutable.value is State.On) start() }
+
+    private fun stopWatching() {
+        watch?.cancel(false)
+        watch = null
     }
 
     @Synchronized
     fun stop() {
-        socket?.close()
-        socket = null
+        stopWatching()
+        listeners.values.forEach { it.close() }
+        listeners.clear()
         mutable.value = State.Off
     }
 
@@ -87,18 +126,23 @@ class LinkServer(private val repository: Repository) {
     companion object {
         const val DEFAULT_PORT = 18910
 
-        fun url(port: Int, sub: Subscription, host: String = "127.0.0.1") = "http://$host:$port/${sub.token}"
+        /** 本机地址，只有这台手机自己能访问。 */
+        const val LOCAL = "127.0.0.1"
 
-        private fun bind(port: Int, lan: Boolean): ServerSocket? = runCatching {
-            ServerSocket().apply {
-                reuseAddress = true
-                bind(if (lan) InetSocketAddress(port) else InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))
-            }
-        }.getOrNull()
+        fun url(port: Int, sub: Subscription, host: String = LOCAL) = "http://$host:$port/${sub.token}"
 
-        /** 从 [current] 往后找一个能用的端口。 */
-        fun freePort(current: Int, lan: Boolean): Int =
-            (current + 1..current + 200).firstOrNull { it <= 65535 && bind(it, lan)?.close() != null }
+        private fun bind(ip: String, port: Int): ServerSocket? {
+            val socket = ServerSocket()
+            return runCatching {
+                socket.reuseAddress = true
+                socket.bind(InetSocketAddress(InetAddress.getByName(ip), port))
+                socket
+            }.onFailure { socket.close() }.getOrNull()
+        }
+
+        /** 从 [current] 往后找一个在所有地址上都能用的端口。 */
+        fun freePort(current: Int): Int =
+            (current + 1..current + 200).firstOrNull { it <= 65535 && bind("0.0.0.0", it)?.close() != null }
                 ?: ServerSocket(0).use { it.localPort }
     }
 }

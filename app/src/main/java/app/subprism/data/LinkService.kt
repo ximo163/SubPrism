@@ -27,7 +27,7 @@ class LinkService : Service() {
             app.repository.update { it.copy(listen = false) }
             stopSelf()
         } else {
-            app.repository.state.value.let { app.linkServer.start(it.port, it.lan) }
+            app.linkServer.start()
             if (app.linkServer.state.value is LinkServer.State.Failed) stopSelf()
         }
         return START_NOT_STICKY

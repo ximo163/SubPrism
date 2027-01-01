@@ -12,12 +12,14 @@ import app.subprism.ui.LocalRepository
 import app.subprism.ui.observe
 import app.subprism.ui.kit.Badge
 import app.subprism.ui.kit.Cell
+import app.subprism.ui.kit.CheckCircle
 import app.subprism.ui.kit.Icons
 import app.subprism.ui.kit.LocalNavigator
 import app.subprism.ui.kit.LocalOverlay
 import app.subprism.ui.kit.Option
 import app.subprism.ui.kit.Screen
 import app.subprism.ui.kit.Toggle
+import app.subprism.ui.kit.group
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
 
@@ -42,6 +44,7 @@ fun SettingsHome() {
     val context = LocalContext.current
     val state by repository.state.observe()
     val logs by repository.logs.state.observe()
+    val addresses = lanAddresses(state.lan)
     Screen("设置", large = true) {
         rows(
             {
@@ -92,6 +95,15 @@ fun SettingsHome() {
             footer = "打开后，同一 Wi-Fi 里的其它设备也能用链接取配置，需要 SubPrism 开着。链接等同于密码，在公共 Wi-Fi 下请关闭。",
             inset = 58.dp,
         )
+        if (state.lan && addresses.isNotEmpty()) group(
+            addresses, header = "监听哪些地址", footer = "默认全部监听，VPN 除外。按网络记住，换了 Wi-Fi、地址变了也有效。",
+        ) { a ->
+            val checked = state.listensOn(a)
+            Cell(a.ip, subtitle = "${a.title} · ${a.network}", trailing = { CheckCircle(checked) }) {
+                repository.update { it.copy(lanNetworks = it.lanNetworks + (a.network to !checked)) }
+                LinkService.sync(context, repository.state.value)
+            }
+        }
         rows(
             {
                 Cell("请求日志", leading = { Badge(Icons.Doc, palette.gray) }, value = if (logs.isEmpty()) "无" else "${logs.size}", chevron = true) {

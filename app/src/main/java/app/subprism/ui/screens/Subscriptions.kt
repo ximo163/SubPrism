@@ -81,7 +81,7 @@ fun SubscriptionsHome() {
     val overlay = LocalOverlay.current
     val state by repository.state.observe()
     val server by LocalLinkServer.current.state.observe()
-    val lan = lanAddress(state.listen && state.lan)
+    val lan = lanAddresses(state.listen && state.lan)
     val add = { nav.push { SubscriptionEdit(null) } }
     Screen(
         "订阅", large = true,
@@ -136,6 +136,7 @@ fun SubscriptionDetail(id: String) {
     val state by repository.state.observe()
     val server by LocalLinkServer.current.state.observe()
     val logs by repository.logs.state.observe()
+    val lan = lanAddresses(state.lan)
     // 删除后的退场动画期间，仍显示进入页面时的内容
     val initial = remember { repository.subscription(id) }
     val sub = state.subscriptions.firstOrNull { it.id == id } ?: initial ?: return
@@ -253,7 +254,7 @@ fun SubscriptionDetail(id: String) {
         rows(
             {
                 Cell(
-                    "复制链接", subtitle = LinkServer.url(state.port, sub), subtitleLines = 1, leading = { Badge(Icons.Link, palette.purple) },
+                    "复制链接", subtitle = LinkServer.url(state.port, sub, state.linkHost(lan)), subtitleLines = 1, leading = { Badge(Icons.Link, palette.purple) },
                     trailing = { Icon(Icons.Copy, palette.accent) },
                 ) { copyLink(context, repository, overlay, sub, server) }
             },

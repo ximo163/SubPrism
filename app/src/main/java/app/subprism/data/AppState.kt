@@ -48,6 +48,17 @@ data class AppState(
     val listen: Boolean = true,
     /** 允许局域网里的其它设备访问本机链接。 */
     val lan: Boolean = false,
+    /** 用户对各网卡是否监听的选择（网卡名 → 是否监听）；没选过的见 [listensOn]。 */
+    val lanNetworks: Map<String, Boolean> = emptyMap(),
+    /** 复制链接时用哪块网卡的地址；为空表示用本机地址。 */
+    val linkNetwork: String? = null,
     /** Clash 来取配置时先拉取机场；关闭则直接用上次保存的节点。 */
     val fetchOnServe: Boolean = true,
-)
+) {
+    /** 默认全部监听，VPN 除外：Clash 开着时就有一个，其它设备从那里连不进来。 */
+    fun listensOn(address: LanAddress): Boolean = lan && lanNetworks[address.network] ?: !address.vpn
+
+    /** 复制链接时用的地址。选定的网络断开或不再监听时，退回本机地址。 */
+    fun linkHost(addresses: List<LanAddress>): String =
+        addresses.firstOrNull { it.network == linkNetwork && listensOn(it) }?.ip ?: LinkServer.LOCAL
+}

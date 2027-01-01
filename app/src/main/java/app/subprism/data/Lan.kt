@@ -4,24 +4,45 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 
-/** 局域网访问用到的地址判断。 */
+/** 这台手机在某块网卡上的地址。[network] 是网卡名，换了 Wi-Fi 后地址会变，它不变，所以用户的选择按它记。 */
+data class LanAddress(val network: String, val ip: String) {
+    val vpn: Boolean get() = vpnNames.any(network::startsWith)
+
+    /** 给用户看的网络种类。 */
+    val title: String get() = when {
+        vpn -> "VPN"
+        network.startsWith("wlan") -> "Wi-Fi"
+        network.startsWith("ap") || network.startsWith("swlan") || network.startsWith("softap") -> "热点"
+        network.startsWith("eth") -> "有线网络"
+        network.startsWith("rndis") || network.startsWith("usb") || network.startsWith("ncm") -> "USB 共享"
+        network.startsWith("bt-pan") -> "蓝牙共享"
+        network.startsWith("p2p") -> "Wi-Fi 直连"
+        else -> "其它网络"
+    }
+
+    private companion object {
+        val vpnNames = listOf("tun", "tap", "ppp", "ipsec", "wg", "zt")
+    }
+}
+
 object Lan {
-    /** 移动数据和 VPN 的网卡，局域网里的设备从这些地址连不进来。开着 Clash 时就有一个 tun。 */
-    private val outside = listOf("tun", "ppp", "ipsec", "rmnet", "ccmni", "pdp", "v4-", "dummy")
+    /** 移动数据的网卡：运营商内网，不是局域网。 */
+    private val mobile = listOf("rmnet", "ccmni", "pdp", "seth", "radio", "v4-", "dummy")
 
-    /** 这台手机在局域网里的地址；没连 Wi-Fi 也没开热点时为 null。 */
-    fun address(): String? = runCatching {
+    /** 可以供其它设备访问的地址，Wi-Fi 排最前，VPN 排最后。 */
+    fun addresses(): List<LanAddress> = runCatching {
         pick(NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp }.flatMap { n -> n.inetAddresses.toList().map { n.name to it } })
-    }.getOrNull()
+    }.getOrDefault(emptyList())
 
-    /** 同时连着 Wi-Fi 又开着热点时，取 Wi-Fi 的。 */
-    internal fun pick(all: List<Pair<String, InetAddress>>): String? =
-        all.filter { (name, ip) -> ip is Inet4Address && ip.isSiteLocalAddress && outside.none(name::startsWith) }
-            .minByOrNull { (name, _) -> if (name == "wlan0") 0 else 1 }?.second?.hostAddress
+    internal fun pick(all: List<Pair<String, InetAddress>>): List<LanAddress> =
+        all.filter { (name, ip) -> ip is Inet4Address && !ip.isLoopbackAddress && isPrivate(ip) && mobile.none(name::startsWith) }
+            .map { (name, ip) -> LanAddress(name, ip.hostAddress!!) }
+            .sortedWith(compareBy({ it.vpn }, { it.network != "wlan0" }, { it.network }))
 
-    /**
-     * 只应答本机和局域网来的请求。监听全部地址时系统会连 IPv6 一起监听，
-     * 而手机流量下的 IPv6 往往是公网地址，不拦就等于对外网开放。
-     */
-    fun allows(remote: InetAddress): Boolean = remote.isLoopbackAddress || remote.isSiteLocalAddress || remote.isLinkLocalAddress
+    /** 只应答本机和内网来的请求，外网的不理会。 */
+    fun allows(remote: InetAddress): Boolean = remote.isLoopbackAddress || isPrivate(remote)
+
+    /** 100.64.0.0/10 是 Tailscale 一类组网工具用的。 */
+    private fun isPrivate(ip: InetAddress): Boolean = ip.isSiteLocalAddress || ip.isLinkLocalAddress ||
+        ip is Inet4Address && ip.address.let { it[0].toInt() == 100 && it[1].toInt() and 0xC0 == 0x40 }
 }

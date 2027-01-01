@@ -1,5 +1,6 @@
 package app.subprism
 
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.BackEventCompat
@@ -588,30 +589,59 @@ class FlowTest {
         return (URL(LinkServer.url(state.port, state.subscriptions.single(), host)).openConnection() as HttpURLConnection).apply { connectTimeout = 3000 }
     }
 
-    /** 默认局域网地址连不上；打开后能取到，且配置里访问这台手机走直连；关掉又连不上。 */
+    /** 默认局域网地址连不上；打开后能取到，可逐个地址勾选，复制链接用选定的地址；关掉又连不上。本机链接全程不受影响。 */
     private fun lanAccess() {
-        val server = (context.applicationContext as App).linkServer
-        val lan = Lan.address()!!
+        val app = context.applicationContext as App
+        val server = app.linkServer
+        val lan = Lan.addresses().first { !it.vpn }.ip
+        fun listening() = (server.state.value as? LinkServer.State.On)?.lan.orEmpty()
         fun reachable() = runCatching { openLink(lan).responseCode }.getOrNull() == 200
         fun toggle() { rule.onAllNodes(isToggleable())[1].performClick(); rule.waitForIdle() }
         assertTrue("默认只有本机能访问", !reachable())
+        // 关掉立刻重开、来回切换，都不能误报端口被占用
+        repeat(30) {
+            app.repository.update { s -> s.copy(lan = !s.lan) }
+            if (it % 3 == 0) server.stop()
+            server.start()
+            assertTrue("第 $it 次：${server.state.value}", (server.state.value as? LinkServer.State.On)?.failed?.isEmpty() == true)
+        }
+        assertTrue(!app.repository.state.value.lan)
+
         tap("设置")
         toggle()
-        rule.waitUntil(20_000) { (server.state.value as? LinkServer.State.On)?.lan == true }
+        rule.waitUntil(20_000) { lan in listening() }
+        await("监听哪些地址")
         shot("17b-settings-lan")
         val direct = "IP-CIDR,$lan/32,DIRECT,no-resolve"
         assertTrue(openLink(lan).inputStream.readBytes().decodeToString().contains(direct))
         assertTrue("本机用的不需要这一条", !openLink("127.0.0.1").inputStream.readBytes().decodeToString().contains(direct))
+        tap(lan)
+        rule.waitUntil(20_000) { lan !in listening() }
+        assertTrue("没勾选的地址连不上", !reachable())
+        assertEquals(200, openLink("127.0.0.1").responseCode)
+        tap(lan)
+        rule.waitUntil(20_000) { lan in listening() }
+
         tap("订阅")
-        await("局域网里的其它设备可以访问")
+        await("复制链接使用")
         shot("25a-lan-on")
-        rule.onAllNodes(hasContentDescription("复制链接")).onLast().performClick()
-        await("局域网里的其它设备")
+        tap("复制链接使用")
+        await("复制链接时用哪个地址")
         shot("25b-copy-choice")
-        tap("局域网里的其它设备")
+        rule.onAllNodesWithText("$lan（", substring = true).onLast().performClick()
+        rule.waitUntil(20_000) { app.repository.state.value.linkNetwork != null }
+        rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription("复制链接")).onLast().performClick()
+        rule.waitForIdle()
+        shot("25c-lan-link-copied")
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        var copied = ""
+        rule.runOnUiThread { copied = clipboard.primaryClip?.getItemAt(0)?.text.toString() }
+        assertTrue("应复制选定的地址，实际不是", copied.startsWith("http://$lan:"))
+
         tap("设置")
         toggle()
-        rule.waitUntil(20_000) { (server.state.value as? LinkServer.State.On)?.lan == false }
+        rule.waitUntil(20_000) { listening().isEmpty() }
         assertTrue("关闭后局域网应立即连不上", !reachable())
         assertEquals(200, openLink("127.0.0.1").responseCode)
     }
