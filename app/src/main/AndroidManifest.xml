@@ -42,7 +42,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="在本机回环地址上为代理客户端提供订阅配置" />
+                android:value="为本机的代理客户端提供订阅配置，用户打开后也供局域网内的设备使用" />
         </service>
 
         <!-- Clash 通过 content:// 地址来取配置；地址里带随机口令，见 ConfigProvider -->

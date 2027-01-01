@@ -152,27 +152,31 @@ class Repository(private val context: Context) {
     fun cached(id: String): Source? = cache(id).takeIf { it.exists() }?.let { Source.parse(it.readText()) }
 
     /**
-     * 生成最终配置。拉取失败但有缓存时用缓存，这样机场临时不可用也不影响规则改动生效；
-     * 失败原因已由 [refresh] 记在订阅上，界面会显示。
+     * 生成配置要用的节点。拉取失败但有缓存时用缓存，这样机场临时不可用也不影响规则改动生效；
+     * 失败原因已由 [refresh] 记在订阅上，界面会显示。用户关闭了拉取时直接用缓存，还没有缓存才去拉取。
      */
-    fun generate(id: String): String {
-        val source = try {
+    private fun nodesToServe(id: String): Source {
+        if (!state.value.fetchOnServe) cached(id)?.let { return it }
+        return try {
             refresh(id)
         } catch (e: IllegalStateException) {
             cached(id) ?: throw e
         }
-        return generator.generate(source, state.value.rules).yaml
     }
+
+    /** 生成最终配置，与 Clash 取到的一致。 */
+    fun generate(id: String): String = generator.generate(nodesToServe(id), state.value.rules).yaml
 
     /** 预览用：以缓存的订阅和当前规则生成，不联网；还没有缓存时才去拉取。 */
     fun preview(id: String): Generator.Result = generator.generate(cached(id) ?: refresh(id), state.value.rules)
 
-    /** 供 Clash 读取。 */
-    fun serve(token: String): String? {
+    /** 供 Clash 读取。[host] 见 [Generator.generate]。 */
+    fun serve(token: String, host: String? = null): String? {
         val sub = state.value.subscriptions.firstOrNull { it.token == token } ?: return null
-        val startedAt = System.currentTimeMillis()
-        val yaml = generate(sub.id)
-        updateSubscription(sub.id) { it.copy(servedAt = startedAt) }
+        val source = nodesToServe(sub.id)
+        val servedAt = System.currentTimeMillis() // 晚于拉取、早于读规则：之后再有改动，才算 Clash 还没取到
+        val yaml = generator.generate(source, state.value.rules, host).yaml
+        updateSubscription(sub.id) { it.copy(servedAt = servedAt) }
         return yaml
     }
 

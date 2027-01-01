@@ -2,9 +2,11 @@ package app.subprism.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.subprism.BuildConfig
 import app.subprism.data.Appearance
+import app.subprism.data.LinkService
 import app.subprism.data.Style
 import app.subprism.ui.LocalRepository
 import app.subprism.ui.observe
@@ -15,6 +17,7 @@ import app.subprism.ui.kit.LocalNavigator
 import app.subprism.ui.kit.LocalOverlay
 import app.subprism.ui.kit.Option
 import app.subprism.ui.kit.Screen
+import app.subprism.ui.kit.Toggle
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
 
@@ -36,6 +39,7 @@ fun SettingsHome() {
     val repository = LocalRepository.current
     val overlay = LocalOverlay.current
     val nav = LocalNavigator.current
+    val context = LocalContext.current
     val state by repository.state.observe()
     val logs by repository.logs.state.observe()
     Screen("设置", large = true) {
@@ -65,6 +69,28 @@ fun SettingsHome() {
                 }
             },
             footer = "导入 Clash 时使用。已经导入的配置，请在 Clash 的配置属性里修改。", inset = 58.dp,
+        )
+        rows(
+            {
+                Cell("更新时拉取机场", leading = { Badge(Icons.Refresh, palette.green) }, trailing = {
+                    Toggle(state.fetchOnServe, { on -> repository.update { it.copy(fetchOnServe = on) } })
+                })
+            },
+            footer = if (state.fetchOnServe) "Clash 来更新时，先去机场拉取最新节点。关闭后直接用上次保存的节点，规则改动照样生效。"
+            else "Clash 来更新时不访问机场，用上次保存的节点和流量信息。想要最新节点，在订阅详情里点“立即更新”。",
+            inset = 58.dp,
+        )
+        rows(
+            {
+                Cell("允许局域网访问", leading = { Badge(Icons.Globe, palette.accent) }, trailing = {
+                    Toggle(state.lan, { on ->
+                        repository.update { it.copy(lan = on, listen = it.listen || on) }
+                        LinkService.sync(context, repository.state.value)
+                    })
+                })
+            },
+            footer = "打开后，同一 Wi-Fi 里的其它设备也能用链接取配置，需要 SubPrism 开着。链接等同于密码，在公共 Wi-Fi 下请关闭。",
+            inset = 58.dp,
         )
         rows(
             {

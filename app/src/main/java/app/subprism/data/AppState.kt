@@ -46,4 +46,8 @@ data class AppState(
     /** 本机链接服务：端口固定，链接才不会变。 */
     val port: Int = LinkServer.DEFAULT_PORT,
     val listen: Boolean = true,
+    /** 允许局域网里的其它设备访问本机链接。 */
+    val lan: Boolean = false,
+    /** Clash 来取配置时先拉取机场；关闭则直接用上次保存的节点。 */
+    val fetchOnServe: Boolean = true,
 )

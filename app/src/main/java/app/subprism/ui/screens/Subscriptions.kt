@@ -81,12 +81,13 @@ fun SubscriptionsHome() {
     val overlay = LocalOverlay.current
     val state by repository.state.observe()
     val server by LocalLinkServer.current.state.observe()
+    val lan = lanAddress(state.listen && state.lan)
     val add = { nav.push { SubscriptionEdit(null) } }
     Screen(
         "订阅", large = true,
         add = AddButton("添加订阅", add),
     ) {
-        linkStatus(context, repository, overlay, state, server)
+        linkStatus(context, repository, overlay, state, server, lan)
         if (state.subscriptions.isEmpty()) {
             item { Empty(add) }
         } else {
@@ -208,7 +209,9 @@ fun SubscriptionDetail(id: String) {
     }
 
     val linked = sub.servedAt > 0
-    val nodesChanged = linked && sub.own && sub.fetchedAt > sub.servedAt
+    // Clash 更新时会顺便拉取机场的，不用提醒
+    val fetches = !sub.own && state.fetchOnServe
+    val nodesChanged = linked && !fetches && sub.fetchedAt > sub.servedAt
     val outdated = nodesChanged || linked && state.rulesChangedAt > sub.servedAt
 
     Screen(if (telegram) "" else sub.name, onBack = { nav.pop() }, action = { TextAction("编辑") { nav.push { if (sub.own) OwnEdit(id) else SubscriptionEdit(id) } } }) {
@@ -225,7 +228,8 @@ fun SubscriptionDetail(id: String) {
                     openClash()
                 }
                 Label(
-                    if (!linked) "导入一次即可。之后在 Clash 里点更新，就会拿到最新节点和你的规则。"
+                    if (!linked) "导入一次即可。之后在 Clash 里点更新，就会拿到" +
+                        if (fetches || sub.own) "最新节点和你的规则。" else "你的规则；想要最新节点，先在这里点“立即更新”。"
                     else "Clash 上次取走配置：${timeAgo(sub.servedAt)}",
                     Modifier.fillMaxWidth(), style = Type.caption, color = palette.secondary, align = TextAlign.Center,
                 )

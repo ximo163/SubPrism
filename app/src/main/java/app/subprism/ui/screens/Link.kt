@@ -3,6 +3,7 @@ package app.subprism.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
@@ -16,12 +17,17 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.subprism.data.AppState
+import app.subprism.data.Lan
 import app.subprism.data.LinkServer
 import app.subprism.data.LinkService
 import app.subprism.data.Repository
@@ -32,12 +38,30 @@ import app.subprism.ui.kit.Overlay
 import app.subprism.ui.kit.Toggle
 import app.subprism.ui.kit.palette
 import app.subprism.ui.kit.rows
+import kotlinx.coroutines.delay
 
-/** 首页顶部的链接服务状态：地址、是否监听成功、开关；失败时可一键换端口。 */
-fun LazyListScope.linkStatus(context: Context, repository: Repository, overlay: Overlay, state: AppState, server: LinkServer.State) {
+/** 这台手机在局域网里的地址。换 Wi-Fi、开关热点没有统一的通知，所以页面在前台时隔几秒看一次。 */
+@Composable
+fun lanAddress(enabled: Boolean): String? {
+    val lifecycle = (LocalContext.current as ComponentActivity).lifecycle
+    val address by produceState<String?>(null, enabled) {
+        if (enabled) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = Lan.address()
+                delay(3000)
+            }
+        }
+    }
+    return address
+}
+
+/** 首页顶部的链接服务状态：地址、是否监听成功、开关；失败时可一键换端口。[lan] 是局域网地址。 */
+fun LazyListScope.linkStatus(
+    context: Context, repository: Repository, overlay: Overlay, state: AppState, server: LinkServer.State, lan: String?,
+) {
     val failed = state.listen && server is LinkServer.State.Failed
     fun changePort() {
-        val port = LinkServer.freePort(state.port)
+        val port = LinkServer.freePort(state.port, state.lan)
         repository.update { it.copy(port = port, listen = true) }
         LinkService.sync(context, repository.state.value)
         overlay.toast("已换到端口 $port，请重新复制链接")
@@ -61,6 +85,15 @@ fun LazyListScope.linkStatus(context: Context, repository: Repository, overlay: 
                 },
             ) { overlay.sheet("端口 ${state.port}。换端口后，原来的链接会失效", listOf(Option("换一个端口") { changePort() })) }
         },
+        if (state.listen && (server as? LinkServer.State.On)?.lan == true) {
+            {
+                val color = if (lan != null) palette.green else palette.orange
+                Cell(
+                    if (lan != null) "$lan:${state.port}" else "局域网", subtitleColor = color, leading = { StatusDot(color, live = lan != null) },
+                    subtitle = if (lan != null) "局域网里的其它设备可以访问" else "没有连上 Wi-Fi，其它设备暂时访问不到",
+                )
+            }
+        } else null,
         if (failed) { { Cell("换一个端口", titleColor = palette.accent) { changePort() } } } else null,
         header = "本机链接",
         footer = when {
@@ -99,12 +132,24 @@ fun startListening(context: Context, repository: Repository) {
     LinkService.sync(context, repository.state.value)
 }
 
-/** 复制订阅的本机链接；服务没开时顺便打开。 */
+/** 复制订阅的链接；服务没开时顺便打开。允许局域网访问时，先问给哪台设备用，两者的地址不同。 */
 fun copyLink(context: Context, repository: Repository, overlay: Overlay, sub: Subscription, server: LinkServer.State, silent: Boolean = false) {
     startListening(context, repository)
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("SubPrism", LinkServer.url(repository.state.value.port, sub)))
-    if (silent) return
-    if (server is LinkServer.State.Failed) overlay.alert("端口被占用", "链接已复制，但现在还不能用。请到首页换一个端口，再重新复制。")
-    else overlay.toast("链接已复制，到 Clash 里新建 URL 配置粘贴")
+    val state = repository.state.value
+    fun copy(url: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("SubPrism", url))
+        if (silent) return
+        if (server is LinkServer.State.Failed) overlay.alert("端口被占用", "链接已复制，但现在还不能用。请到首页换一个端口，再重新复制。")
+        else overlay.toast("链接已复制，到 Clash 里新建 URL 配置粘贴")
+    }
+    val lan = if (state.lan && !silent) Lan.address() else null
+    if (lan == null) return copy(LinkServer.url(state.port, sub))
+    overlay.sheet(
+        "链接给哪台设备用？\n这台手机换了 Wi-Fi 后地址可能会变，其它设备要重新复制链接。",
+        listOf(
+            Option("这台手机") { copy(LinkServer.url(state.port, sub)) },
+            Option("局域网里的其它设备") { copy(LinkServer.url(state.port, sub, lan)) },
+        ),
+    )
 }

@@ -12,7 +12,8 @@ class Generator(private val blocking: () -> Set<String> = { emptySet() }, privat
 
     class Result(val yaml: String, val rules: List<FinalRule>)
 
-    fun generate(source: Source, config: RuleConfig): Result {
+    /** [host] 是局域网里来取配置的设备所访问的本机地址。 */
+    fun generate(source: Source, config: RuleConfig, host: String? = null): Result {
         val original = if (config.keepsOriginal) source.root.items("proxy-groups").filterIsInstance<MappingNode>() else emptyList()
         val originalNames = original.mapNotNull { it.text("name") }
 
@@ -51,6 +52,8 @@ class Generator(private val blocking: () -> Set<String> = { emptySet() }, privat
         fun policy(name: String) = if (name in policies) name else if (name in blocking()) Policy.REJECT else fallback
 
         val rules = arrayListOf(FinalRule(LOOPBACK, "SubPrism"))
+        // 那台设备的 Clash 下次更新还要访问这个地址，同样不能送去代理节点
+        if (host != null) rules += FinalRule("IP-CIDR,$host/32,DIRECT,no-resolve", "SubPrism")
         config.customRules.filter { it.enabled }.forEach { rules += FinalRule(Rules.line(it, policy(it.policy)), "我的规则") }
         config.ruleSets.filter { it.enabled }.forEach { set ->
             val target = policy(set.policy)

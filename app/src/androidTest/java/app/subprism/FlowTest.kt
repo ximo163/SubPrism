@@ -32,6 +32,7 @@ import app.subprism.core.CustomRule
 import app.subprism.data.Appearance
 import app.subprism.data.Clash
 import app.subprism.data.ConfigProvider
+import app.subprism.data.Lan
 import app.subprism.data.LinkServer
 import app.subprism.data.LinkService
 import java.io.File
@@ -230,6 +231,8 @@ class FlowTest {
 
         verifyServedConfig()
         verifyLinkServer()
+        lanAccess()
+        serveWithoutFetching()
         importLinkIntoClash()
         importIntoClash()
 
@@ -580,6 +583,68 @@ class FlowTest {
         }
     }
 
+    private fun openLink(host: String): HttpURLConnection {
+        val state = context.repository.state.value
+        return (URL(LinkServer.url(state.port, state.subscriptions.single(), host)).openConnection() as HttpURLConnection).apply { connectTimeout = 3000 }
+    }
+
+    /** 默认局域网地址连不上；打开后能取到，且配置里访问这台手机走直连；关掉又连不上。 */
+    private fun lanAccess() {
+        val server = (context.applicationContext as App).linkServer
+        val lan = Lan.address()!!
+        fun reachable() = runCatching { openLink(lan).responseCode }.getOrNull() == 200
+        fun toggle() { rule.onAllNodes(isToggleable())[1].performClick(); rule.waitForIdle() }
+        assertTrue("默认只有本机能访问", !reachable())
+        tap("设置")
+        toggle()
+        rule.waitUntil(20_000) { (server.state.value as? LinkServer.State.On)?.lan == true }
+        shot("17b-settings-lan")
+        val direct = "IP-CIDR,$lan/32,DIRECT,no-resolve"
+        assertTrue(openLink(lan).inputStream.readBytes().decodeToString().contains(direct))
+        assertTrue("本机用的不需要这一条", !openLink("127.0.0.1").inputStream.readBytes().decodeToString().contains(direct))
+        tap("订阅")
+        await("局域网里的其它设备可以访问")
+        shot("25a-lan-on")
+        rule.onAllNodes(hasContentDescription("复制链接")).onLast().performClick()
+        await("局域网里的其它设备")
+        shot("25b-copy-choice")
+        tap("局域网里的其它设备")
+        tap("设置")
+        toggle()
+        rule.waitUntil(20_000) { (server.state.value as? LinkServer.State.On)?.lan == false }
+        assertTrue("关闭后局域网应立即连不上", !reachable())
+        assertEquals(200, openLink("127.0.0.1").responseCode)
+    }
+
+    /** 关闭“更新时拉取机场”后，Clash 来取配置不访问机场，规则改动照样生效；手动更新后提示去 Clash 更新。 */
+    private fun serveWithoutFetching() {
+        val repository = context.repository
+        fun toggle() { rule.onAllNodes(isToggleable())[0].performClick(); rule.waitForIdle() }
+        toggle()
+        assertTrue(!repository.state.value.fetchOnServe)
+        shot("17c-settings-no-fetch")
+        val before = airport.requests
+        val saved = repository.state.value.rules
+        repository.updateRules { it.copy(customRules = it.customRules + CustomRule("z", "DOMAIN", "nofetch.example.com", "DIRECT")) }
+        listOf(openLink("127.0.0.1").inputStream, context.contentResolver.openInputStream(ConfigProvider.uri(context, repository.state.value.subscriptions.single()))!!)
+            .forEach { assertTrue(it.readBytes().decodeToString().contains("DOMAIN,nofetch.example.com,DIRECT")) }
+        assertEquals("不应访问机场", before, airport.requests)
+        tap("订阅")
+        tap("Test Airport")
+        await("打开 Clash Meta")
+        tap("立即更新")
+        await("节点有改动，去 Clash 更新")
+        assertEquals(before + 1, airport.requests)
+        shot("20b-no-fetch-refreshed")
+        tap("返回")
+        tap("设置")
+        toggle()
+        openLink("127.0.0.1").inputStream.readBytes()
+        assertEquals("打开后恢复每次拉取", before + 2, airport.requests)
+        repository.updateRules { saved }
+        tap("订阅")
+    }
+
     /** 把本机链接交给真正的 Clash：此时 SubPrism 在后台，服务必须仍能应答。 */
     private fun importLinkIntoClash() {
         val clash = Clash.installed(context) ?: return
@@ -659,6 +724,7 @@ class FlowTest {
 private class FakeAirport {
     private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     @Volatile var online = true
+    @Volatile var requests = 0
     val url = "http://127.0.0.1:${server.localPort}/sub?token=abc"
 
     private val names = listOf("🇭🇰 香港 01", "🇭🇰 香港 02", "🇯🇵 日本 01", "🇸🇬 新加坡 01", "🇺🇸 美国 01")
@@ -676,6 +742,7 @@ private class FakeAirport {
             while (!server.isClosed) runCatching {
                 server.accept().use { socket ->
                     val request = generateSequence(socket.getInputStream().bufferedReader()::readLine).takeWhile { it.isNotEmpty() }.toList()
+                    requests++
                     val allowed = online && request.any { it.startsWith("User-Agent: ClashForAndroid/") }
                     val expire = System.currentTimeMillis() / 1000 + 90 * 86400
                     val head = if (allowed) "HTTP/1.1 200 OK\r\n" +

@@ -5,7 +5,7 @@
 ```
 Clash 点“更新”
   └─ 读取 content://<包名>.config/<口令>        data/ConfigProvider
-       ├─ 以客户端标识拉取机场订阅，失败用缓存   data/Repository、data/Fetcher
+       ├─ 以客户端标识拉取机场订阅，失败或关闭了拉取时用缓存   data/Repository、data/Fetcher
        ├─ 解析节点                               core/Source、core/ShareLinks
        ├─ 合并分组和规则                         core/Generator
        └─ 返回 YAML
@@ -28,6 +28,10 @@ Clash Meta for Android 的配置来源除了 http 还支持 `content://`
 `data/LinkServer` 在 `127.0.0.1` 上提供同样的内容，由前台服务 `LinkService` 保活：切到 Clash 后，普通后台进程几秒内就会被系统冻结。
 相比 `content://`，它能带响应头，Clash 里可以看到流量和到期时间；代价是更新时要开着 SubPrism。
 **Clash Meta 2.11.31 起才有效**：更早的版本只对 `https://` 开头的地址读取流量信息（上游 8a0e8182 改掉），本机链接是 http，会被跳过。
+
+**局域网访问**（`data/Lan.kt`，默认关）改为监听全部地址。安卓的 Java 套接字监听 `0.0.0.0` 时会连 IPv6 一起监听，
+而手机流量下的 IPv6 往往是公网地址，所以收到连接后按来源地址过滤，只应答回环、私有和链路本地地址。
+显示给用户的地址要排除 VPN 和移动数据的网卡：Clash 开着时的 tun 也是私有地址。
 
 **安全**：Provider 必须对外导出，因为 Clash 后台更新时没有临时授权。地址里有 256 位随机口令，不知道口令读不到内容。
 

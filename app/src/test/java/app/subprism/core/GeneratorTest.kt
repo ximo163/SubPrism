@@ -173,6 +173,11 @@ class GeneratorTest {
         assertTrue(yaml.contains("use:"))
     }
 
+    @Test fun `a device on the local network reaches this phone directly`() {
+        val rules = generator.generate(Source.parse(airport), RuleConfig(), host = "192.168.1.5").rules.map { it.text }
+        assertEquals(listOf(Generator.LOOPBACK, "IP-CIDR,192.168.1.5/32,DIRECT,no-resolve"), rules.take(2))
+    }
+
     @Test fun `cycle detection and rename`() {
         val a = PolicyGroup("a", members = listOf(Member(ref = "b")))
         val b = PolicyGroup("b", members = listOf(Member(ref = "DIRECT")))
